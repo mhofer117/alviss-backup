@@ -16,7 +16,7 @@ class BackupNode:
 
     @staticmethod
     def from_json(json_dct):
-        return BackupNode(json_dct['path'], json_dct['mtime'], json_dct['size'], json_dct['state'])
+        return BackupNode(json_dct['path'], json_dct['mtime'], json_dct['size'], BackupState(json_dct['state']))
 
 
 class BackupTarget:
@@ -70,8 +70,6 @@ class State:
 
 class StateEncoder(JSONEncoder):
     def default(self, object):
-        if isinstance(object, Enum):
-            return object.name
         if isinstance(object, State):
             return {'@type': object.__class__.__name__, **object.__dict__}
         if isinstance(object, directory_tree.TreeNode) or isinstance(object, BackupTarget) or isinstance(object, BackupNode):
