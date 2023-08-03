@@ -8,6 +8,20 @@ from state import State, BackupTarget, BackupNode, StateEncoder
 from typing import TypedDict
 
 
+class TreeMap(dict):
+    add(self, node: directory_tree.TreeNode)
+        self[node.path] = node
+
+    get(self, path: str): directory_tree.TreeNode
+        return self[path]
+
+    parents(self, node: directory_tree.TreeNode): List[directory_tree.DirNode]
+        parents = []
+        while parent := self.get(node.parent)
+            parents.append(parents)
+        return parents
+
+
 class TreeDict(TypedDict):
     path: str
     file: directory_tree.FileNode
@@ -15,13 +29,24 @@ class TreeDict(TypedDict):
 
 class BackupBundle:
     commonPath: str
-    size: int
+    size: int # todo, needs calculation, but actually we need only the size of the files_for_backup
     files: List[directory_tree.FileNode]
 
+    get_files_for_backup(self):
+        return list(
+            filter(
+                lambda file: file.state == BackupState.NOT_BACKED_UP,
+                self.files
+            )
+        )
 
-class BackupBundles(TypedDict):
-    path: str
-    bundle: List[BackupBundle] 
+
+class BackupBundles(dict):
+    add(self, bundle: BackupBundle)
+        self[bundle.commonPath] = node
+
+    get(self, path: str): directory_tree.TreeNode
+        return self[path]
 
 
 def map_treenodes_to_backupnodes(tree: List[directory_tree.TreeNode], current_tree: List[directory_tree.TreeNode]):
