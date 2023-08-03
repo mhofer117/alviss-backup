@@ -5,6 +5,23 @@ from typing import List
 import directory_tree
 from directory_tree import BackupState
 from state import State, BackupTarget, BackupNode, StateEncoder
+from typing import TypedDict
+
+
+class TreeDict(TypedDict):
+    path: str
+    file: directory_tree.FileNode
+
+
+class BackupBundle:
+    commonPath: str
+    size: int
+    files: List[directory_tree.FileNode]
+
+
+class BackupBundles(TypedDict):
+    path: str
+    bundle: List[BackupBundle] 
 
 
 def map_treenodes_to_backupnodes(tree: List[directory_tree.TreeNode], current_tree: List[directory_tree.TreeNode]):
