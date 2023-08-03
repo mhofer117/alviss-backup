@@ -1,7 +1,7 @@
 import os
 import json
 import directory_tree
-from directory_tree import BackupState
+from directory_tree import BackupState, Tree
 from enum import Enum
 from json import JSONEncoder
 from typing import List
@@ -36,7 +36,7 @@ class BackupTarget:
 
 
 class State:
-    def __init__(self, tree: List[directory_tree.TreeNode], targets: List[BackupTarget]):
+    def __init__(self, tree: Tree, targets: List[BackupTarget]):
         self.tree = tree
         self.targets = targets
 
@@ -47,22 +47,16 @@ class State:
         print(self.json())
 
     def size(self):
-        return State._sum(self.tree)
-
-    @staticmethod
-    def _sum(tree: List[directory_tree.TreeNode]):
         size = 0
-        for node in tree:
-            if isinstance(node, directory_tree.DirNode):
-                size += State._sum(node.children)
-            if isinstance(node, directory_tree.FileNode):
-                size += node.size
+        # for node in self.tree.all_files():
+        for node in self.tree.at_depth(0):
+            size += node.size
         return size
 
     @staticmethod
-    def from_json(json_dct):
+    def from_json(json_dct: dict):
         if '@type' in json_dct and json_dct['@type'] == 'State':
-            tree = list(map(directory_tree.TreeNode.from_json, json_dct['tree']))
+            tree = Tree.from_json(json_dct['tree'])
             targets = list(map(BackupTarget.from_json, json_dct['targets']))
             return State(tree, targets)
         return json_dct
