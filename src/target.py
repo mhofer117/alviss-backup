@@ -1,7 +1,8 @@
 import os
 from typing import List
 
-from tree import BackupState
+from tree import Tree, BackupState
+from bundle import BackupBundles, BackupBundle
 
 
 class BackupNode:
@@ -17,16 +18,63 @@ class BackupNode:
 
 
 class BackupTarget:
-    def __init__(self, name: str, root: str, size: int, nodes: List[BackupNode]):
+    def __init__(self, name: str, root: str, size: int, nodes: List[BackupNode], planned_bundles: List[BackupNode]):
         self.name = name
         self.root = root
         self.size = size
         self.nodes = nodes
+        self.used_size: int = sum(node.size for node in nodes)
+        self.planned_bundles = planned_bundles
+        self.planned_size: int = sum(node.size for node in planned_bundles)
 
-    def is_available(self):
+    def refresh(self, current_tree: Tree):
+        if not self.is_available():
+            # TODO: show warning
+            return
+        self.nodes = []
+        for entry in Tree.from_target_dir(self.root).all_files():
+            entry_state = BackupState.OBSOLETE
+            current_item: TreeNode = current_tree.get(entry.path)
+            if current_item and entry.equals(current_item):
+                entry_state = BackupState.BACKED_UP
+                # also mark original node as backed up
+                current_item.state = entry_state
+            self.add_node(
+                BackupNode(entry.path, entry.mtime, entry.size, entry_state)
+            )
+
+    def is_available(self) -> bool:
         return os.path.exists(os.path.join(self.root, ".incremental-spanning-backup-target"))
+
+    def add_node(self, node: BackupNode):
+        self.nodes.append(node)
+        self.used_size += node.size
+
+    def get_backed_up(self) -> List[BackupNode]:
+        return list(filter(lambda node: node.state == BackupState.BACKED_UP, self.nodes))
+
+    def get_obsolete(self) -> List[BackupNode]:
+        return list(filter(lambda node: node.state == BackupState.OBSOLETE, self.nodes))
+
+    def get_planned(self) -> List[BackupNode]:
+        return list(filter(lambda node: node.state == BackupState.PLANNED, self.planned_bundles))
+
+    def plan_backups(self, bundles: BackupBundles):
+        # prioritize bundles with the oldest files
+        # TODO: check if a bundle is too big to fit a target, print warning or error out?
+        for bundle in bundles.sorted():
+            bundle_files = bundle.get_files_for_backup()
+            bundle_size = sum(file.size for file in bundle_files)
+            if bundle_files and bundle_size <= self.size - self.used_size - self.planned_size:
+                for node in bundle_files:
+                    self.planned_bundles.append(
+                        BackupNode(node.path, node.mtime, node.size, BackupState.PLANNED)
+                    )
+                    node.state = BackupState.PLANNED
+                self.planned_size += bundle_size
 
     @staticmethod
     def from_json(json_dct):
         nodes = list(map(BackupNode.from_json, json_dct['nodes']))
-        return BackupTarget(json_dct['name'], json_dct['root'], json_dct['size'], nodes)
+        planned_bundles = list(map(BackupNode.from_json, json_dct['planned_bundles']))
+        return BackupTarget(json_dct['name'], json_dct['root'], json_dct['size'], nodes, planned_bundles)
