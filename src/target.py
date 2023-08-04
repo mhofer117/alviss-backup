@@ -32,6 +32,9 @@ class BackupTarget:
             # TODO: show warning
             return
         self.nodes = []
+        self.used_size = 0
+        self.planned_bundles = []
+        self.planned_size = 0
         for entry in Tree.from_target_dir(self.root).all_files():
             entry_state = BackupState.OBSOLETE
             current_item: TreeNode = current_tree.get(entry.path)
@@ -42,8 +45,6 @@ class BackupTarget:
             self.add_node(
                 BackupNode(entry.path, entry.mtime, entry.size, entry_state)
             )
-        self.planned_bundles = []
-        self.planned_size = 0
 
     def is_available(self) -> bool:
         return os.path.exists(os.path.join(self.root, ".incremental-spanning-backup-target"))
