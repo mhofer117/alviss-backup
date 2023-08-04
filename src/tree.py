@@ -31,7 +31,8 @@ class TreeNode:
         if json_dct['type'] == NodeType.DIRECTORY:
             return DirNode(json_dct['path'], json_dct['mtime'], json_dct['depth'], json_dct['size'], json_dct['children'])
         if json_dct['type'] == NodeType.FILE:
-            return FileNode(json_dct['path'], json_dct['mtime'], json_dct['depth'], json_dct['size'], BackupState(json_dct['state']))
+            return FileNode(json_dct['path'], json_dct['mtime'], json_dct['depth'], json_dct['size'],
+                            BackupState(json_dct['state']))
         raise TypeError(f'JSON dictionary {json_dct} cannot be deserialized into TreeNode')
 
 
@@ -128,25 +129,35 @@ class Tree(dict):
         return files
 
     @staticmethod
+    def from_source_dir(path: str):
+        # TODO: check for magic file and raise error
+        return Tree(Tree._walk(path))
+
+    @staticmethod
+    def from_target_dir(path: str):
+        # TODO: check for magic file and warn
+        return Tree(Tree._walk(path))
+
+    @staticmethod
+    # TODO: allow ignoring files by filter
+    def _walk(path: str, from_root="", depth=0) -> List[TreeNode]:
+        results: List[TreeNode] = []
+        for entry in os.scandir(path):
+            stat = entry.stat(follow_symlinks=False)
+            relpath = os.path.join(from_root, entry.name)
+            if entry.is_dir(follow_symlinks=False):
+                children: List[TreeNode] = Tree._walk(entry.path, relpath, depth + 1)
+                direct_children: List[str] = list(filter(lambda c: c.depth == depth + 1, children))
+                size: int = sum(c.size for c in direct_children)
+                results.append(DirNode(relpath, stat.st_mtime, depth, size, list(map(lambda c: c.path, direct_children))))
+                results.extend(children)
+            else:
+                results.append(FileNode(relpath, stat.st_mtime, depth, stat.st_size))
+        return results
+
+    @staticmethod
     def from_json(json_dct: dict):
         nodes: List[TreeNode] = []
         for node in json_dct.values():
             nodes.append(TreeNode.from_json(node))
         return Tree(nodes)
-
-
-# TODO: ignore magic file, allow ignoring files by filter
-def walk(path, from_root="", depth=0):
-    results: List[TreeNode] = []
-    for entry in os.scandir(path):
-        stat = entry.stat(follow_symlinks=False)
-        relpath = os.path.join(from_root, entry.name)
-        if entry.is_dir(follow_symlinks=False):
-            children: List[TreeNode] = walk(entry.path, relpath, depth+1)
-            direct_children: List[str] = list(filter(lambda c: c.depth == depth+1, children))
-            size: int = sum(c.size for c in direct_children)
-            results.append(DirNode(relpath, stat.st_mtime, depth, size, list(map(lambda c: c.path, direct_children))))
-            results.extend(children)
-        else:
-            results.append(FileNode(relpath, stat.st_mtime, depth, stat.st_size))
-    return results
