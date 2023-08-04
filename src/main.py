@@ -23,12 +23,13 @@ stored_state: str = State(test_tree, [target1, target2, target3]).json()
 
 print("--- test state creation finished ---")
 
-if stored_state:
+if stored_state and False:
     # load state
     state: State = json.loads(stored_state, object_hook=State.from_json)
 else:
     # initialize empty state
-    state: State = State(Tree([]), [])
+    # TODO: require setting a root first
+    state: State = State(Tree(test_root, []), [])
 
 # for target in state.targets:
 #     target.refresh(state.tree)

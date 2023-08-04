@@ -56,42 +56,43 @@ class FileNode(TreeNode):
                           FileNode) and self.path == other.path and self.mtime == other.mtime and self.size == other.size
 
 
-class Tree(dict):
-    def __init__(self, nodes: List[TreeNode]):
+class Tree:
+    def __init__(self, root: str, nodes: List[TreeNode]):
+        self.root = root
+        self._nodes: dict = {}
         self.add_all(nodes)
-        super().__init__()
 
     def add(self, node: TreeNode):
-        self[node.path] = node
+        self._nodes[node.path] = node
 
     def add_all(self, nodes: List[TreeNode]):
         for node in nodes:
-            self[node.path] = node
+            self._nodes[node.path] = node
 
     def all(self) -> List[TreeNode]:
         nodes: List[TreeNode] = []
-        for node in self.values():
+        for node in self._nodes.values():
             if isinstance(node, TreeNode):
                 nodes.append(node)
         return nodes
 
     def all_files(self) -> List[FileNode]:
         nodes: List[FileNode] = []
-        for node in self.values():
+        for node in self.all():
             if isinstance(node, FileNode):
                 nodes.append(node)
         return nodes
 
     def all_dirs(self) -> List[DirNode]:
         nodes: List[DirNode] = []
-        for node in self.values():
+        for node in self.all():
             if isinstance(node, DirNode):
                 nodes.append(node)
         return nodes
 
     def get(self, path: str) -> Optional[TreeNode]:
-        if path in self:
-            return self[path]
+        if path in self._nodes.keys():
+            return self._nodes[path]
         else:
             return None
 
@@ -131,12 +132,12 @@ class Tree(dict):
     @staticmethod
     def from_source_dir(path: str):
         # TODO: check for magic file and raise error
-        return Tree(Tree._walk(path))
+        return Tree(path, Tree._walk(path))
 
     @staticmethod
     def from_target_dir(path: str):
         # TODO: check for magic file and warn
-        return Tree(Tree._walk(path))
+        return Tree(path, Tree._walk(path))
 
     @staticmethod
     # TODO: allow ignoring files by filter
@@ -158,6 +159,7 @@ class Tree(dict):
     @staticmethod
     def from_json(json_dct: dict):
         nodes: List[TreeNode] = []
-        for node in json_dct.values():
+        # print(json_dct)
+        for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))
-        return Tree(nodes)
+        return Tree(json_dct['root'], nodes)
