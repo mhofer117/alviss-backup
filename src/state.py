@@ -1,32 +1,62 @@
+import os
 import json
-from json import JSONEncoder
-from typing import List
+import backup
 
-from target import BackupTarget, BackupNode
+from datetime import datetime, timezone
+from json import JSONEncoder
+from typing import List, Optional
+
+from target import BackupTarget, BackupNode, BackupBundles
 from tree import Tree, TreeNode
 from util import format_size
 
 
 class State:
-    def __init__(self, tree: Tree, targets: List[BackupTarget]):
+    def __init__(self, tree: Tree, targets: List[BackupTarget], timestamp: Optional[str] = None):
+        self.version: int = 1
+        self.timestamp = timestamp
         self.tree = tree
         self.targets = targets
-        self.version: int = 1
+
+    def refresh(self):
+        self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
+        # TODO: add refresh function to Tree
+        # TODO: keep backup state of previously existing files from offline targets
+        self.tree = Tree.from_source_dir(self.tree.root)
+        for target in self.targets:
+            target.refresh(self.tree)
+        self.save()
+
+    def run_backup(self):
+        if not self.targets:
+            raise Exception("No targets configured for {}".format(self.tree.root))
+        self.refresh()
+        # create bundles
+        bundles: BackupBundles = BackupBundles.from_tree(self.tree)
+        for target in self.targets:
+            if not target.is_available():
+                continue
+            target.plan_backups(bundles)
+            backup.run_planned(target, self.tree)
+            self.save()
 
     def json(self) -> str:
         return json.dumps(self, indent=4, cls=StateEncoder)
 
-    def show(self):
-        print(self.json())
-
     def status(self):
-        print("Total source size: {}".format(format_size(self.size())))
+        if not self.timestamp:
+            print("avliss backup not yet initialized at {}".format(self.tree.root))
+            return
+        print("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
         total_target_size = sum(t.size for t in self.targets)
         print("Total target size: {}".format(format_size(total_target_size)))
         for target in self.targets:
+            status = "AVAILABLE"
+            if not target.is_available():
+                status = "OFFLINE"
             print(
-                "{}, size: {}, available {}"
-                .format(target.name, format_size(target.size), format_size(target.size - target.used_size))
+                "{} ({}), size: {}, available {}"
+                .format(target.name, status, format_size(target.size), format_size(target.size - target.used_size))
             )
             backed_up = target.get_backed_up()
             backed_up_size = sum(c.size for c in backed_up)
@@ -45,12 +75,32 @@ class State:
             size += node.size
         return size
 
+    def save(self):
+        if not os.path.isdir(self.tree.root):
+            raise Exception("Invalid source path {}".format(self.tree.root))
+        with open(os.path.join(self.tree.root, '.alviss-state.json'), 'w') as f:
+            json.dump(self, f, indent=4, cls=StateEncoder)
+
+    @staticmethod
+    def init(source_root: str):
+        state_file = os.path.join(source_root, '.alviss-state.json')
+        if os.path.isfile(state_file):
+            with open(state_file) as f:
+                state: State = json.load(f, object_hook=State.from_json)
+                # update source root in case the mountpoint has changed
+                state.tree.root = source_root
+                return state
+        else:
+            state: State = State(Tree(source_root, []), [])
+            state.save()
+            return state
+
     @staticmethod
     def from_json(json_dct: dict):
         if '@type' in json_dct and json_dct['@type'] == 'State':
             tree = Tree.from_json(json_dct['tree'])
             targets = list(map(BackupTarget.from_json, json_dct['targets']))
-            return State(tree, targets)
+            return State(tree, targets, json_dct['timestamp'])
         return json_dct
 
 

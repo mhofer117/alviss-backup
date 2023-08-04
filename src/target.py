@@ -42,6 +42,8 @@ class BackupTarget:
             self.add_node(
                 BackupNode(entry.path, entry.mtime, entry.size, entry_state)
             )
+        self.planned_bundles = []
+        self.planned_size = 0
 
     def is_available(self) -> bool:
         return os.path.exists(os.path.join(self.root, ".incremental-spanning-backup-target"))
@@ -65,7 +67,7 @@ class BackupTarget:
         for bundle in bundles.sorted():
             bundle_files = bundle.get_files_for_backup()
             bundle_size = sum(file.size for file in bundle_files)
-            if bundle_files and bundle_size <= self.size - self.used_size - self.planned_size:
+            if bundle_files and bundle_size <= (self.size - self.used_size - self.planned_size):
                 for node in bundle_files:
                     self.planned_bundles.append(
                         BackupNode(node.path, node.mtime, node.size, BackupState.PLANNED)
