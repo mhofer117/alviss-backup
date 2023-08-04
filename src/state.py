@@ -7,7 +7,7 @@ from json import JSONEncoder
 from typing import List, Optional
 
 from target import BackupTarget, BackupNode, BackupBundles
-from tree import Tree, TreeNode
+from tree import Tree, TreeNode, BackupState
 from util import format_size
 
 
@@ -21,8 +21,7 @@ class State:
     def refresh(self):
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
         # TODO: add refresh function to Tree
-        # TODO: keep backup state of previously existing files from offline targets
-        self.tree = Tree.from_source_dir(self.tree.root)
+        self.tree.refresh()
         for target in self.targets:
             target.refresh(self.tree)
         self.save()
@@ -36,6 +35,7 @@ class State:
         for target in self.targets:
             if not target.is_available():
                 continue
+            # TODO: do not store planned backups
             target.plan_backups(bundles)
             backup.run_planned(target, self.tree)
             self.save()
@@ -50,6 +50,13 @@ class State:
         print("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
         total_target_size = sum(t.size for t in self.targets)
         print("Total target size: {}".format(format_size(total_target_size)))
+        all_files = self.tree.all_files()
+        backed_up = list(filter(lambda node: node.state == BackupState.BACKED_UP, all_files))
+        backed_up_size = sum(c.size for c in backed_up)
+        print(
+            "Total backed up: {}/{}, {}/{}"
+            .format(len(backed_up), len(all_files), format_size(backed_up_size), format_size(self.size()))
+        )
         for target in self.targets:
             status = "AVAILABLE"
             if not target.is_available():

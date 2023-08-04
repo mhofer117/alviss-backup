@@ -10,6 +10,7 @@ class BackupState(str, Enum):
     PLANNED = 'PLANNED'
     BACKED_UP = 'BACKED_UP'
     OBSOLETE = 'OBSOLETE'
+    UNKNOWN = 'UNKNOWN'
 
 
 class NodeType(str, Enum):
@@ -96,7 +97,15 @@ class Tree:
         else:
             return None
 
+    def get_file(self, path: str) -> Optional[FileNode]:
+        file = self.get(path)
+        if isinstance(file, FileNode):
+            return file
+        else:
+            return None
+
     def at_depth(self, depth: int) -> List[TreeNode]:
+        # TODO: add root node to tree instead
         nodes: List[TreeNode] = []
         for node in self.all():
             if node.depth == depth:
@@ -128,6 +137,10 @@ class Tree:
             if isinstance(node, FileNode):
                 files.append(node)
         return files
+
+    def refresh(self):
+        self._nodes = {}
+        self.add_all(Tree._walk(self.root))
 
     @staticmethod
     def from_source_dir(path: str):

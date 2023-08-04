@@ -1,16 +1,20 @@
 import os
 from typing import List
 
-from tree import Tree, BackupState
-from bundle import BackupBundles, BackupBundle
+from bundle import BackupBundles
+from tree import Tree, TreeNode, FileNode, BackupState
 
 
 class BackupNode:
-    def __init__(self, path: str, mtime: float, size: int, state: BackupState = BackupState.PLANNED):
+    def __init__(self, path: str, mtime: float, size: int, state: BackupState = BackupState.UNKNOWN):
         self.path = path
         self.mtime = mtime
         self.size = size
         self.state = state
+
+    def equals(self, other: TreeNode):
+        return isinstance(other,
+                          FileNode) and self.path == other.path and self.mtime == other.mtime and self.size == other.size
 
     @staticmethod
     def from_json(json_dct):
@@ -29,6 +33,7 @@ class BackupTarget:
 
     def refresh(self, current_tree: Tree):
         if not self.is_available():
+            self.update_states(current_tree)
             # TODO: show warning
             return
         self.nodes = []
@@ -36,15 +41,20 @@ class BackupTarget:
         self.planned_bundles = []
         self.planned_size = 0
         for entry in Tree.from_target_dir(self.root).all_files():
-            entry_state = BackupState.OBSOLETE
-            current_item: TreeNode = current_tree.get(entry.path)
-            if current_item and entry.equals(current_item):
-                entry_state = BackupState.BACKED_UP
-                # also mark original node as backed up
-                current_item.state = entry_state
             self.add_node(
-                BackupNode(entry.path, entry.mtime, entry.size, entry_state)
+                BackupNode(entry.path, entry.mtime, entry.size, BackupState.UNKNOWN)
             )
+        self.update_states(current_tree)
+
+    def update_states(self, current_tree: Tree):
+        for entry in self.nodes:
+            current_item: FileNode = current_tree.get_file(entry.path)
+            if current_item and entry.equals(current_item):
+                entry.state = BackupState.BACKED_UP
+                # also mark original node as backed up
+                current_item.state = BackupState.BACKED_UP
+            else:
+                entry.state = BackupState.OBSOLETE
 
     def is_available(self) -> bool:
         return os.path.exists(os.path.join(self.root, ".incremental-spanning-backup-target"))
@@ -64,7 +74,7 @@ class BackupTarget:
 
     def plan_backups(self, bundles: BackupBundles):
         # prioritize bundles with the oldest files
-        # TODO: check if a bundle is too big to fit a target, print warning or error out?
+        # TODO: check if a bundle is too big to fit any of the targets, print warning or error out?
         for bundle in bundles.sorted():
             bundle_files = bundle.get_files_for_backup()
             bundle_size = sum(file.size for file in bundle_files)

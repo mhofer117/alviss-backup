@@ -34,8 +34,11 @@ if not backup_root:
 state = State.init(backup_root)
 if action == "status":
     state.status()
-if action == "backup":
+elif action == "backup":
     state.run_backup()
     state.status()
+elif action == "add-targets":
+    # TODO
+    pass
 else:
     raise "Unknown action {}".format(action)

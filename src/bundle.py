@@ -6,7 +6,6 @@ from tree import BackupState, Tree, TreeNode, FileNode, DirNode
 class BackupBundle:
     def __init__(self, common_path: str, files: List[FileNode]):
         self.common_path = common_path
-        # size: int  # todo, needs calculation, but actually we need only the size of the files_for_backup
         self.files = files
         super().__init__()
 
