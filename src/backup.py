@@ -17,11 +17,9 @@ def run_planned(target: BackupTarget, source_tree: Tree):
         dst = os.path.join(target.root, file.path)
         print("Backing up {} to {}".format(src, dst))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if os.path.islink(src):
-            os.symlink(os.readlink(src), dst)
-        else:
-            # copy content, stat-info (mode too), timestamps...
-            shutil.copy2(src, dst)
+        # todo: error handling, make sure dst is not an existing directory, copy dir permissions... 
+        # copy content, stat-info (mode too), timestamps...
+        shutil.copy2(src, dst, follow_symlinks = False) 
         if sys.platform != "win32":
             # copy owner on non-windows platforms
             st = os.stat(src)
