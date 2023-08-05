@@ -1,5 +1,6 @@
-import json
 import os
+import logging
+import json
 from enum import Enum
 from json import JSONEncoder
 from typing import List, Optional
@@ -141,7 +142,6 @@ class Tree:
         return Tree(path, Tree._walk(path))
 
     @staticmethod
-    # TODO: allow ignoring files by filter
     def _walk(path: str, from_root="", depth=0) -> List[TreeNode]:
         results: List[TreeNode] = []
         for entry in os.scandir(path):

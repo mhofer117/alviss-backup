@@ -1,4 +1,5 @@
 import os
+import logging
 import json
 from typing import List, Optional
 
@@ -18,7 +19,7 @@ class BackupTarget:
 
     def refresh(self):
         if not self.is_available():
-            # TODO: show warning
+            logging.warning(f'target is offline: {self.name} at {self.root}')
             return
         self.nodes = []
         self.used_size = 0
