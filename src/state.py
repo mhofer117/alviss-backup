@@ -7,8 +7,8 @@ from datetime import datetime, timezone
 from json import JSONEncoder
 from typing import List, Optional
 
-from target import (BackupTarget, BackupNode, BackupBundles,
-                    state_file as state_file_target)
+from target import BackupTarget, state_file as state_file_target
+from bundle import BackupBundles
 from tree import Tree, TreeNode, FileNode, BackupState
 from util import format_size
 
@@ -23,10 +23,11 @@ class State:
         self.targets = targets
 
     def refresh(self):
+        # TODO: add support for magic file(s) existence checks
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
         self.tree.refresh()
         for target in self.targets:
-            target.refresh(self.tree)
+            target.refresh()
         self.update_states()
         self.save()
 
@@ -62,13 +63,8 @@ class State:
         self.refresh()
         # create bundles
         bundles: BackupBundles = BackupBundles.from_tree(self.tree)
-        for target in self.targets:
-            if not target.is_available():
-                continue
-            # TODO: do not store planned backups
-            target.plan_backups(bundles)
-            backup.run_planned(target, self.tree)
-            self.save()
+        backup.backup_bundles(self.targets, bundles, self.tree)
+        self.save()
 
     def json(self) -> str:
         return json.dumps(self, indent=4, cls=StateEncoder)
@@ -98,9 +94,6 @@ class State:
             backed_up = target.get_backed_up()
             backed_up_size = sum(c.size for c in backed_up)
             print(" -> {:n} backed up, size: {}".format(len(backed_up), format_size(backed_up_size)))
-            planned = target.get_planned()
-            planned_size = sum(c.size for c in planned)
-            print(" -> {:n} planned, size: {}".format(len(planned), format_size(planned_size)))
             obsolete = target.get_obsolete()
             obsolete_size = sum(c.size for c in obsolete)
             # print(json.dumps(obsolete, indent=4, cls=StateEncoder))
@@ -151,12 +144,9 @@ class State:
 
 
 class StateEncoder(JSONEncoder):
-    def default(self, object):
-        if isinstance(object, State):
-            return {'@type': object.__class__.__name__, **object.__dict__}
-        if (
-            isinstance(object, TreeNode) or isinstance(object, BackupTarget) or isinstance(object, BackupNode)
-            or isinstance(object, Tree)
-        ):
-            return object.__dict__
-        return json.JSONEncoder.default(self, object)
+    def default(self, obj):
+        if isinstance(obj, State):
+            return {'@type': obj.__class__.__name__, **obj.__dict__}
+        if isinstance(obj, TreeNode) or isinstance(obj, BackupTarget) or isinstance(obj, Tree):
+            return obj.__dict__
+        return json.JSONEncoder.default(self, obj)

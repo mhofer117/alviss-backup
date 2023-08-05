@@ -8,7 +8,6 @@ from typing import List, Optional
 class BackupState(str, Enum):
     IGNORE = 'IGNORE'
     NOT_BACKED_UP = 'NOT_BACKED_UP'
-    PLANNED = 'PLANNED'
     BACKED_UP = 'BACKED_UP'
     OBSOLETE = 'OBSOLETE'
     UNKNOWN = 'UNKNOWN'
@@ -127,7 +126,7 @@ class Tree:
     def children(self, node: DirNode) -> List[TreeNode]:
         children: List[TreeNode] = []
         for child in node.children:
-            children.append(self.get(child))
+            children.append(self.get(os.path.join(node.path, child)))
         return children
 
     def all_files_below(self, below: List[TreeNode]) -> List[FileNode]:
@@ -164,7 +163,10 @@ class Tree:
                 children: List[TreeNode] = Tree._walk(entry.path, relpath, depth + 1)
                 direct_children: List[str] = list(filter(lambda c: c.depth == depth + 1, children))
                 size: int = sum(c.size for c in direct_children)
-                results.append(DirNode(relpath, stat.st_mtime, depth, size, list(map(lambda c: c.path, direct_children))))
+                results.append(DirNode(
+                    relpath, stat.st_mtime, depth, size,
+                    list(map(lambda c: os.path.basename(c.path), direct_children))
+                ))
                 results.extend(children)
             else:
                 results.append(FileNode(relpath, stat.st_mtime, depth, stat.st_size))
