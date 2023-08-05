@@ -23,7 +23,10 @@ class TreeNode:
         self.mtime = mtime
         self.depth = depth
         self.size = size
-
+        self.imode = stat.S_IMODE  # todo: use with chmod
+        self.uid = stat.ST_UID
+        self.gid = stat.ST_GID
+    
     @staticmethod
     def from_json(json_dct):
         if json_dct['type'] == NodeType.DIRECTORY:
