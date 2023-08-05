@@ -1,5 +1,5 @@
 import os
-from typing import List
+from typing import List, Optional
 
 from bundle import BackupBundles
 from tree import Tree, TreeNode, FileNode, BackupState
@@ -33,7 +33,6 @@ class BackupTarget:
 
     def refresh(self, current_tree: Tree):
         if not self.is_available():
-            self.update_states(current_tree)
             # TODO: show warning
             return
         self.nodes = []
@@ -44,17 +43,6 @@ class BackupTarget:
             self.add_node(
                 BackupNode(entry.path, entry.mtime, entry.size, BackupState.UNKNOWN)
             )
-        self.update_states(current_tree)
-
-    def update_states(self, current_tree: Tree):
-        for entry in self.nodes:
-            current_item: FileNode = current_tree.get_file(entry.path)
-            if current_item and entry.equals(current_item):
-                entry.state = BackupState.BACKED_UP
-                # also mark original node as backed up
-                current_item.state = BackupState.BACKED_UP
-            else:
-                entry.state = BackupState.OBSOLETE
 
     def is_available(self) -> bool:
         return os.path.exists(os.path.join(self.root, ".incremental-spanning-backup-target"))
@@ -68,6 +56,9 @@ class BackupTarget:
 
     def get_obsolete(self) -> List[BackupNode]:
         return list(filter(lambda node: node.state == BackupState.OBSOLETE, self.nodes))
+
+    def get_ignored(self) -> List[BackupNode]:
+        return list(filter(lambda node: node.state == BackupState.IGNORE, self.nodes))
 
     def get_planned(self) -> List[BackupNode]:
         return list(filter(lambda node: node.state == BackupState.PLANNED, self.planned_bundles))

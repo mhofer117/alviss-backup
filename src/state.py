@@ -1,5 +1,6 @@
 import os
 import json
+import re
 import backup
 
 from datetime import datetime, timezone
@@ -7,7 +8,7 @@ from json import JSONEncoder
 from typing import List, Optional
 
 from target import BackupTarget, BackupNode, BackupBundles
-from tree import Tree, TreeNode, BackupState
+from tree import Tree, TreeNode, FileNode, BackupState
 from util import format_size
 
 
@@ -20,11 +21,37 @@ class State:
 
     def refresh(self):
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
-        # TODO: add refresh function to Tree
         self.tree.refresh()
         for target in self.targets:
             target.refresh(self.tree)
+        self.update_states()
         self.save()
+
+    def update_states(self):
+        # TODO: allow configuring
+        excludes: List[str] = [
+            r'^\.alviss-state\.json$',
+            r'^\.alviss-state-target\.json$',
+        ]
+        exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
+        for file in self.tree.all_files():
+            if any(pattern.search(file.path) for pattern in exclude_patterns):
+                print(f"ignoring source file {file.path}")
+                file.state = BackupState.IGNORE
+            else:
+                file.state = BackupState.NOT_BACKED_UP
+        for target in self.targets:
+            for node in target.nodes:
+                current_item: FileNode = self.tree.get_file(node.path)
+                if any(pattern.search(node.path) for pattern in exclude_patterns):
+                    print(f"ignoring target file {node.path}")
+                    node.state = BackupState.IGNORE
+                elif current_item and node.equals(current_item):
+                    node.state = BackupState.BACKED_UP
+                    # also mark original node as backed up
+                    current_item.state = BackupState.BACKED_UP
+                else:
+                    node.state = BackupState.OBSOLETE
 
     def run_backup(self):
         if not self.targets:
@@ -45,12 +72,12 @@ class State:
 
     def status(self):
         if not self.timestamp:
-            print("avliss backup not yet initialized at {}".format(self.tree.root))
+            print("alviss backup not yet initialized at {}".format(self.tree.root))
             return
         print("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
         total_target_size = sum(t.size for t in self.targets)
         print("Total target size: {}".format(format_size(total_target_size)))
-        all_files = self.tree.all_files()
+        all_files = list(filter(lambda file: file.state != BackupState.IGNORE, self.tree.all_files()))
         backed_up = list(filter(lambda node: node.state == BackupState.BACKED_UP, all_files))
         backed_up_size = sum(c.size for c in backed_up)
         print(
@@ -73,7 +100,12 @@ class State:
             print(" -> {:n} planned, size: {}".format(len(planned), format_size(planned_size)))
             obsolete = target.get_obsolete()
             obsolete_size = sum(c.size for c in obsolete)
+            # print(json.dumps(obsolete, indent=4, cls=StateEncoder))
             print(" -> {:n} obsolete, size: {}".format(len(obsolete), format_size(obsolete_size)))
+            ignored = target.get_ignored()
+            ignored_size = sum(c.size for c in ignored)
+            # print(json.dumps(ignored, indent=4, cls=StateEncoder))
+            print(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
 
     def size(self):
         size = 0
@@ -87,6 +119,7 @@ class State:
             raise Exception("Invalid source path {}".format(self.tree.root))
         with open(os.path.join(self.tree.root, '.alviss-state.json'), 'w') as f:
             json.dump(self, f, indent=4, cls=StateEncoder)
+        # TODO: also store at available targets
 
     @staticmethod
     def init(source_root: str):

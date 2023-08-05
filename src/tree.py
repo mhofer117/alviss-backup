@@ -6,6 +6,7 @@ from typing import List, Optional
 
 
 class BackupState(str, Enum):
+    IGNORE = 'IGNORE'
     NOT_BACKED_UP = 'NOT_BACKED_UP'
     PLANNED = 'PLANNED'
     BACKED_UP = 'BACKED_UP'
@@ -48,7 +49,7 @@ class DirNode(TreeNode):
 
 
 class FileNode(TreeNode):
-    def __init__(self, path: str, mtime: float, depth: int, size: int, state: BackupState = BackupState.NOT_BACKED_UP):
+    def __init__(self, path: str, mtime: float, depth: int, size: int, state: BackupState = BackupState.UNKNOWN):
         self.state = state
         TreeNode.__init__(self, NodeType.FILE, path, mtime, depth, size)
 
