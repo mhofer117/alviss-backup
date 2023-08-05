@@ -1,8 +1,5 @@
 import os
-import logging
-import json
 from enum import Enum
-from json import JSONEncoder
 from typing import List, Optional
 
 
@@ -104,14 +101,6 @@ class Tree:
         else:
             return None
 
-    def at_depth(self, depth: int) -> List[TreeNode]:
-        # TODO: add root node to tree instead
-        nodes: List[TreeNode] = []
-        for node in self.all():
-            if node.depth == depth:
-                nodes.append(node)
-        return nodes
-
     def children(self, node: DirNode) -> List[TreeNode]:
         children: List[TreeNode] = []
         for child in node.children:
@@ -129,36 +118,50 @@ class Tree:
 
     def refresh(self):
         self._nodes = {}
-        self.add_all(Tree._walk(self.root))
+        self.add_all(Tree._build(self.root))
 
     @staticmethod
     def from_source_dir(path: str):
         # TODO: check for magic file and raise error
-        return Tree(path, Tree._walk(path))
+        return Tree(path, Tree._build(path))
 
     @staticmethod
     def from_target_dir(path: str):
         # TODO: check for magic file and warn
-        return Tree(path, Tree._walk(path))
+        return Tree(path, Tree._build(path))
 
     @staticmethod
-    def _walk(path: str, from_root="", depth=0) -> List[TreeNode]:
-        results: List[TreeNode] = []
+    def _build(path: str) -> List[TreeNode]:
+        nodes: List[TreeNode] = []
+        stat = os.stat(path, follow_symlinks=False)
+        children: List[TreeNode] = Tree._walk(path, from_root="", depth=-1)
+        direct_children: List[str] = list(filter(lambda c: c.depth == 0, children))
+        size: int = sum(c.size for c in direct_children)
+        nodes.append(DirNode(
+            "", stat.st_mtime, -1, size,
+            list(map(lambda c: os.path.basename(c.path), direct_children))
+        ))
+        nodes.extend(children)
+        return nodes
+
+    @staticmethod
+    def _walk(path: str, from_root: str, depth: int) -> List[TreeNode]:
+        nodes: List[TreeNode] = []
         for entry in os.scandir(path):
             stat = entry.stat(follow_symlinks=False)
             relpath = os.path.join(from_root, entry.name)
             if entry.is_dir(follow_symlinks=False):
-                children: List[TreeNode] = Tree._walk(entry.path, relpath, depth + 1)
+                children: List[TreeNode] = Tree._walk(entry.path, from_root=relpath, depth=depth + 1)
                 direct_children: List[str] = list(filter(lambda c: c.depth == depth + 1, children))
                 size: int = sum(c.size for c in direct_children)
-                results.append(DirNode(
+                nodes.append(DirNode(
                     relpath, stat.st_mtime, depth, size,
                     list(map(lambda c: os.path.basename(c.path), direct_children))
                 ))
-                results.extend(children)
+                nodes.extend(children)
             else:
-                results.append(FileNode(relpath, stat.st_mtime, depth, stat.st_size))
-        return results
+                nodes.append(FileNode(relpath, stat.st_mtime, depth, stat.st_size))
+        return nodes
 
     @staticmethod
     def from_json(json_dct: dict):

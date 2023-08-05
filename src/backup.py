@@ -57,8 +57,8 @@ def copy_file(src: str, dst: str):
         return
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     # TODO: error handling
-    #  make sure dst is not an existing directory
-    #  copy dir permissions
+    # TODO: make sure dst is not an existing directory
+    # TODO: copy dir permissions
     # copy content, stat-info (mode too), timestamps...
     shutil.copy2(src, dst, follow_symlinks=False)
     if sys.platform != "win32":

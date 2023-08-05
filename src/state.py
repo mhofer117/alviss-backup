@@ -64,7 +64,7 @@ class State:
             raise Exception("No targets configured for {}".format(self.tree.root))
         self.refresh()
         if self.archive:
-            # TODO: implement
+            # TODO: implement archiving
             raise Exception("archiving not yet implemented")
         else:
             backup.clean_old_files(self.targets)
@@ -112,16 +112,12 @@ class State:
             logging.info(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
 
     def size(self):
-        size = 0
-        # for node in self.tree.all_files():
-        for node in self.tree.at_depth(0):
-            size += node.size
-        return size
+        return self.tree.get("").size
 
     def save(self):
         if not os.path.isdir(self.tree.root):
             raise Exception("Invalid source path {}".format(self.tree.root))
-        state_encoded = json.dumps(self, indent=4, cls=StateEncoder)
+        state_encoded = json.dumps(self, indent=None, cls=StateEncoder)
         with open(os.path.join(self.tree.root, state_file), 'w') as f:
             f.write(state_encoded)
             f.close()

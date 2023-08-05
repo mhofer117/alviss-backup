@@ -49,7 +49,7 @@ elif action == "backup":
     state.run_backup()
     state.status()
 elif action == "add-targets":
-    # TODO
+    # action TODO: implement cli configuration
     pass
 else:
     raise "Unknown action {}".format(action)
