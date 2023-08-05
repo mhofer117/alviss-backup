@@ -65,8 +65,14 @@ def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree
         path = parents.pop()
         parent = source_tree.get(path)
         if not target.get(path):
-            os.mkdir(os.path.join(target.root, path))
-            # TODO: copy dir permissions
+            src = os.path.join(source_tree.root, path)
+            dst = os.path.join(target.root, path)
+            os.mkdir(dst)
+            shutil.copystat(src, dst, follow_symlinks=False)
+            if sys.platform != "win32":
+                # copy owner on non-windows platforms
+                st = os.stat(src)
+                os.chown(dst, st.st_uid, st.st_gid)
             target.add_node(parent)
 
 
