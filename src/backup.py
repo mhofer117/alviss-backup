@@ -14,11 +14,14 @@ def clean_old_files(targets: List[BackupTarget]):
             continue
         for file in target.get_obsolete():
             path = os.path.join(target.root, file.path)
-            dir = os.path.join(target.root, file.parent())
+            parent_dir = os.path.dirname(path)
+            print(f'removing {file.path} in {target.name}')
             os.remove(path)
-            if len(os.listdir(dir)) == 0:
-                os.rmdir(dir)
-            target.nodes.remove(file)
+            while len(os.listdir(parent_dir)) == 0:
+                print(f'removing {os.path.relpath(parent_dir, target.root)} in {target.name}')
+                os.rmdir(parent_dir)
+                parent_dir = os.path.dirname(parent_dir)
+            target.remove_node(file)
 
 
 def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], source_tree: Tree):

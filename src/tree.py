@@ -26,9 +26,6 @@ class TreeNode:
         self.depth = depth
         self.size = size
 
-    def parent(self):
-        return os.path.dirname(self.path)
-
     @staticmethod
     def from_json(json_dct):
         if json_dct['type'] == NodeType.DIRECTORY:
@@ -113,17 +110,6 @@ class Tree:
             if node.depth == depth:
                 nodes.append(node)
         return nodes
-
-    def parent(self, node: TreeNode) -> Optional[DirNode]:
-        return self.get(node.parent())
-
-    def parents(self, node: TreeNode) -> List[DirNode]:
-        parents: List[DirNode] = []
-        while parent := self.parent(node):
-            if not isinstance(parent, DirNode):
-                break
-            parents.append(parent)
-        return parents
 
     def children(self, node: DirNode) -> List[TreeNode]:
         children: List[TreeNode] = []

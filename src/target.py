@@ -32,6 +32,10 @@ class BackupTarget:
         self.nodes.append(node)
         self.used_size += node.size
 
+    def remove_node(self, node: FileNode):
+        self.nodes.remove(node)
+        self.used_size -= node.size
+
     def get_backed_up(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.BACKED_UP, self.nodes))
 
