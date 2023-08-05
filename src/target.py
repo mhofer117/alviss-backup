@@ -1,8 +1,11 @@
 import os
+import json
 from typing import List, Optional
 
 from bundle import BackupBundles
 from tree import Tree, TreeNode, FileNode, BackupState
+
+state_file = '.alviss-state-target.json'
 
 
 class BackupNode:
@@ -45,7 +48,7 @@ class BackupTarget:
             )
 
     def is_available(self) -> bool:
-        return os.path.exists(os.path.join(self.root, ".incremental-spanning-backup-target"))
+        return os.path.exists(os.path.join(self.root, state_file))
 
     def add_node(self, node: BackupNode):
         self.nodes.append(node)
@@ -76,6 +79,14 @@ class BackupTarget:
                     )
                     node.state = BackupState.PLANNED
                 self.planned_size += bundle_size
+
+    # encoded state needs to be passed as parameter, otherwise we face circular dependencies
+    def save_state(self, state_encoded: str):
+        if not self.is_available():
+            return
+        with open(os.path.join(self.root, state_file), 'w') as f:
+            f.write(state_encoded)
+            f.close()
 
     @staticmethod
     def from_json(json_dct):

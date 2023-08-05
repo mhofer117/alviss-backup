@@ -7,9 +7,12 @@ from datetime import datetime, timezone
 from json import JSONEncoder
 from typing import List, Optional
 
-from target import BackupTarget, BackupNode, BackupBundles
+from target import (BackupTarget, BackupNode, BackupBundles,
+                    state_file as state_file_target)
 from tree import Tree, TreeNode, FileNode, BackupState
 from util import format_size
+
+state_file = '.alviss-state.json'
 
 
 class State:
@@ -28,10 +31,10 @@ class State:
         self.save()
 
     def update_states(self):
-        # TODO: allow configuring
+        # TODO: allow configuring excludes
         excludes: List[str] = [
-            r'^\.alviss-state\.json$',
-            r'^\.alviss-state-target\.json$',
+            f'^{re.escape(state_file)}$',
+            f'^{re.escape(state_file_target)}$',
         ]
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         for file in self.tree.all_files():
@@ -117,15 +120,18 @@ class State:
     def save(self):
         if not os.path.isdir(self.tree.root):
             raise Exception("Invalid source path {}".format(self.tree.root))
-        with open(os.path.join(self.tree.root, '.alviss-state.json'), 'w') as f:
-            json.dump(self, f, indent=4, cls=StateEncoder)
-        # TODO: also store at available targets
+        state_encoded = json.dumps(self, indent=4, cls=StateEncoder)
+        with open(os.path.join(self.tree.root, state_file), 'w') as f:
+            f.write(state_encoded)
+            f.close()
+        for target in self.targets:
+            target.save_state(state_encoded)
 
     @staticmethod
     def init(source_root: str):
-        state_file = os.path.join(source_root, '.alviss-state.json')
-        if os.path.isfile(state_file):
-            with open(state_file) as f:
+        state_file_path = os.path.join(source_root, state_file)
+        if os.path.isfile(state_file_path):
+            with open(state_file_path) as f:
                 state: State = json.load(f, object_hook=State.from_json)
                 # update source root in case the mountpoint has changed
                 state.tree.root = source_root
