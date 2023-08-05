@@ -43,7 +43,8 @@ class BackupBundles(dict):
     def get(self, path: str) -> TreeNode:
         return self[path]
 
-    def sorted(self):
+    def sorted(self) -> List[BackupBundle]:
+        # prioritize bundles with the oldest files
         return sorted(self.all(), key=lambda bundle: bundle.oldest_age())
 
     @staticmethod
@@ -63,5 +64,8 @@ class BackupBundles(dict):
                 if depth < max_depth:
                     bundles.extend(BackupBundles._bundle_files(tree.children(node), tree, depth + 1, max_depth))
                 else:
-                    bundles.append(BackupBundle(node.path, tree.all_files_below([node])))
+                    all_files_below = tree.all_files_below([node])
+                    not_backed_up = list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, all_files_below))
+                    if not_backed_up:
+                        bundles.append(BackupBundle(node.path, tree.all_files_below([node])))
         return bundles

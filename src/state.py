@@ -8,7 +8,7 @@ from json import JSONEncoder
 from typing import List, Optional
 
 from target import BackupTarget, state_file as state_file_target
-from bundle import BackupBundles
+from bundle import BackupBundles, BackupBundle
 from tree import Tree, TreeNode, FileNode, BackupState
 from util import format_size
 
@@ -21,6 +21,7 @@ class State:
         self.timestamp = timestamp
         self.tree = tree
         self.targets = targets
+        self.archive: bool = False
 
     def refresh(self):
         # TODO: add support for magic file(s) existence checks
@@ -61,9 +62,14 @@ class State:
         if not self.targets:
             raise Exception("No targets configured for {}".format(self.tree.root))
         self.refresh()
+        if self.archive:
+            # TODO: implement
+            raise Exception("archiving not yet implemented")
+        else:
+            backup.clean_old_files(self.targets)
         # create bundles
         bundles: BackupBundles = BackupBundles.from_tree(self.tree)
-        backup.backup_bundles(self.targets, bundles, self.tree)
+        backup.backup_bundles(self.targets, bundles.sorted(), self.tree)
         self.save()
 
     def json(self) -> str:
@@ -147,6 +153,7 @@ class StateEncoder(JSONEncoder):
     def default(self, obj):
         if isinstance(obj, State):
             return {'@type': obj.__class__.__name__, **obj.__dict__}
-        if isinstance(obj, TreeNode) or isinstance(obj, BackupTarget) or isinstance(obj, Tree):
+        if isinstance(obj, TreeNode) or isinstance(obj, BackupTarget) or isinstance(obj, Tree)\
+            or isinstance(obj, BackupBundles) or isinstance(obj, BackupBundle):
             return obj.__dict__
         return json.JSONEncoder.default(self, obj)

@@ -10,7 +10,6 @@ class BackupState(str, Enum):
     NOT_BACKED_UP = 'NOT_BACKED_UP'
     BACKED_UP = 'BACKED_UP'
     OBSOLETE = 'OBSOLETE'
-    UNKNOWN = 'UNKNOWN'
 
 
 class NodeType(str, Enum):
@@ -26,6 +25,9 @@ class TreeNode:
         self.mtime = mtime
         self.depth = depth
         self.size = size
+
+    def parent(self):
+        return os.path.dirname(self.path)
 
     @staticmethod
     def from_json(json_dct):
@@ -48,7 +50,7 @@ class DirNode(TreeNode):
 
 
 class FileNode(TreeNode):
-    def __init__(self, path: str, mtime: float, depth: int, size: int, state: BackupState = BackupState.UNKNOWN):
+    def __init__(self, path: str, mtime: float, depth: int, size: int, state: BackupState = BackupState.NOT_BACKED_UP):
         self.state = state
         TreeNode.__init__(self, NodeType.FILE, path, mtime, depth, size)
 
@@ -113,7 +115,7 @@ class Tree:
         return nodes
 
     def parent(self, node: TreeNode) -> Optional[DirNode]:
-        return self.get(node.parent)
+        return self.get(node.parent())
 
     def parents(self, node: TreeNode) -> List[DirNode]:
         parents: List[DirNode] = []
