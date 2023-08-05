@@ -1,8 +1,19 @@
+import sys
+import logging
+
 from typing import Optional
 
 from target import BackupTarget, BackupBundles
 from tree import Tree
 from state import State
+
+# log lower levels to stdout
+stdout_handler = logging.StreamHandler(stream=sys.stdout)
+stdout_handler.addFilter(lambda rec: rec.levelno <= logging.INFO)
+# log higher levels to stderr (red)
+stderr_handler = logging.StreamHandler(stream=sys.stderr)
+stderr_handler.addFilter(lambda rec: rec.levelno > logging.INFO)
+logging.basicConfig(format='%(asctime)s %(levelname)s %(message)s', level=logging.DEBUG, handlers=[stdout_handler, stderr_handler])
 
 # initialize example state from hardcoded values
 test_root: str = 'D:\\data\\android'
@@ -19,7 +30,7 @@ test_root: str = 'D:\\data\\android'
 # target3.plan_backups(test_bundles)
 # State(test_root, test_tree, [target1, target2, target3]).save()
 # State(test_root, Tree(test_root, []), [target1, target2, target3]).save()
-# print("--- test state creation finished ---")
+# logging.debug("--- test state creation finished ---")
 
 
 # input TODO: allow setting from CLI

@@ -163,7 +163,7 @@ class Tree:
     @staticmethod
     def from_json(json_dct: dict):
         nodes: List[TreeNode] = []
-        # print(json_dct)
+        # logging.debug(json_dct)
         for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))
         return Tree(json_dct['root'], nodes)

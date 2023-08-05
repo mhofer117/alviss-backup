@@ -1,4 +1,5 @@
 import os
+import logging
 import shutil
 import sys
 from typing import List
@@ -15,10 +16,10 @@ def clean_old_files(targets: List[BackupTarget]):
         for file in target.get_obsolete():
             path = os.path.join(target.root, file.path)
             parent_dir = os.path.dirname(path)
-            print(f'removing {file.path} in {target.name}')
+            logging.debug(f'removing {file.path} in {target.name}')
             os.remove(path)
             while len(os.listdir(parent_dir)) == 0:
-                print(f'removing {os.path.relpath(parent_dir, target.root)} in {target.name}')
+                logging.debug(f'removing {os.path.relpath(parent_dir, target.root)} in {target.name}')
                 os.rmdir(parent_dir)
                 parent_dir = os.path.dirname(parent_dir)
             target.remove_node(file)
@@ -36,11 +37,11 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
             bundle_size = sum(file.size for file in bundle_files)
             if bundle_size > (target.size - target.used_size):
                 continue
-            print(f'backing up {bundle.common_path} to {target.name}')
+            logging.debug(f'backing up {bundle.common_path} to {target.name}')
             for file in bundle_files:
                 original = source_tree.get_file(file.path)
                 if not original:
-                    print(f"source file not found: {file.path}")
+                    logging.warning(f"source file not found in tree: {file.path}")
                     continue
                 src = os.path.join(source_tree.root, file.path)
                 dst = os.path.join(target.root, file.path)
@@ -52,7 +53,7 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
 
 def copy_file(src: str, dst: str):
     if not os.path.isfile(src) and not os.path.islink(src):
-        # TODO: print warning log
+        logging.warning(f'source file does not exist: {src}')
         return
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     # TODO: error handling

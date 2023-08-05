@@ -1,3 +1,4 @@
+import logging
 import os
 import json
 import re
@@ -41,7 +42,7 @@ class State:
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         for file in self.tree.all_files():
             if any(pattern.search(file.path) for pattern in exclude_patterns):
-                print(f"ignoring source file {file.path}")
+                logging.warning(f"ignoring source file {file.path}")
                 file.state = BackupState.IGNORE
             else:
                 file.state = BackupState.NOT_BACKED_UP
@@ -49,7 +50,7 @@ class State:
             for node in target.nodes:
                 current_item: FileNode = self.tree.get_file(node.path)
                 if any(pattern.search(node.path) for pattern in exclude_patterns):
-                    print(f"ignoring target file {node.path}")
+                    logging.warning(f"ignoring target file {node.path}")
                     node.state = BackupState.IGNORE
                 elif current_item and node.equals(current_item):
                     node.state = BackupState.BACKED_UP
@@ -78,15 +79,15 @@ class State:
 
     def status(self):
         if not self.timestamp:
-            print("alviss backup not yet initialized at {}".format(self.tree.root))
+            logging.error("alviss backup not yet initialized at {}".format(self.tree.root))
             return
-        print("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
+        logging.info("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
         total_target_size = sum(t.size for t in self.targets)
-        print("Total target size: {}".format(format_size(total_target_size)))
+        logging.info("Total target size: {}".format(format_size(total_target_size)))
         all_files = list(filter(lambda file: file.state != BackupState.IGNORE, self.tree.all_files()))
         backed_up = list(filter(lambda node: node.state == BackupState.BACKED_UP, all_files))
         backed_up_size = sum(c.size for c in backed_up)
-        print(
+        logging.info(
             "Total backed up: {}/{}, {}/{}"
             .format(len(backed_up), len(all_files), format_size(backed_up_size), format_size(self.size()))
         )
@@ -94,21 +95,21 @@ class State:
             status = "AVAILABLE"
             if not target.is_available():
                 status = "OFFLINE"
-            print(
+            logging.info(
                 "{} ({}), size: {}, available {}"
                 .format(target.name, status, format_size(target.size), format_size(target.size - target.used_size))
             )
             backed_up = target.get_backed_up()
             backed_up_size = sum(c.size for c in backed_up)
-            print(" -> {:n} backed up, size: {}".format(len(backed_up), format_size(backed_up_size)))
+            logging.info(" -> {:n} backed up, size: {}".format(len(backed_up), format_size(backed_up_size)))
             obsolete = target.get_obsolete()
             obsolete_size = sum(c.size for c in obsolete)
-            # print(json.dumps(obsolete, indent=4, cls=StateEncoder))
-            print(" -> {:n} obsolete, size: {}".format(len(obsolete), format_size(obsolete_size)))
+            # logging.debug(json.dumps(obsolete, indent=4, cls=StateEncoder))
+            logging.info(" -> {:n} obsolete, size: {}".format(len(obsolete), format_size(obsolete_size)))
             ignored = target.get_ignored()
             ignored_size = sum(c.size for c in ignored)
-            # print(json.dumps(ignored, indent=4, cls=StateEncoder))
-            print(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
+            # logging.debug(json.dumps(ignored, indent=4, cls=StateEncoder))
+            logging.info(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
 
     def size(self):
         size = 0
