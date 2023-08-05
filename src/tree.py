@@ -58,12 +58,12 @@ class Tree:
     def __init__(self, root: str, nodes: List[TreeNode]):
         self.root = root
         self._nodes: dict = {}
-        self.add_all(nodes)
+        self._add_all(nodes)
 
-    def add(self, node: TreeNode):
+    def _add(self, node: TreeNode):
         self._nodes[node.path] = node
 
-    def add_all(self, nodes: List[TreeNode]):
+    def _add_all(self, nodes: List[TreeNode]):
         for node in nodes:
             self._nodes[node.path] = node
 
@@ -72,6 +72,8 @@ class Tree:
         for node in self._nodes.values():
             if isinstance(node, TreeNode):
                 nodes.append(node)
+            else:
+                logging.error(f"Invalid node in tree: {node}")
         return nodes
 
     def all_files(self) -> List[FileNode]:
@@ -104,7 +106,10 @@ class Tree:
     def children(self, node: DirNode) -> List[TreeNode]:
         children: List[TreeNode] = []
         for child in node.children:
-            children.append(self.get(os.path.join(node.path, child)))
+            child_found = self.get(os.path.join(node.path, child))
+            if not child_found:
+                raise Exception(f'Could not find child {child} in {node.path}, -{os.path.join(node.path, child)}-')
+            children.append(child_found)
         return children
 
     def all_files_below(self, below: List[TreeNode]) -> List[FileNode]:
@@ -118,7 +123,7 @@ class Tree:
 
     def refresh(self):
         self._nodes = {}
-        self.add_all(Tree._build(self.root))
+        self._add_all(Tree._build(self.root))
 
     @staticmethod
     def from_source_dir(path: str):
@@ -134,7 +139,7 @@ class Tree:
     def _build(path: str) -> List[TreeNode]:
         nodes: List[TreeNode] = []
         stat = os.stat(path, follow_symlinks=False)
-        children: List[TreeNode] = Tree._walk(path, from_root="", depth=-1)
+        children: List[TreeNode] = Tree._walk(path, from_root="", depth=0)
         direct_children: List[str] = list(filter(lambda c: c.depth == 0, children))
         size: int = sum(c.size for c in direct_children)
         nodes.append(DirNode(
@@ -166,7 +171,6 @@ class Tree:
     @staticmethod
     def from_json(json_dct: dict):
         nodes: List[TreeNode] = []
-        # logging.debug(json_dct)
         for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))
         return Tree(json_dct['root'], nodes)

@@ -6,7 +6,7 @@ from typing import List
 
 from bundle import BackupBundle
 from target import BackupTarget
-from tree import Tree, BackupState
+from tree import Tree, BackupState, FileNode
 
 
 def clean_old_files(targets: List[BackupTarget]):
@@ -45,20 +45,37 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
                     continue
                 src = os.path.join(source_tree.root, file.path)
                 dst = os.path.join(target.root, file.path)
+                create_path_for_file(target, file.path, source_tree)
                 copy_file(src, dst)
                 original.state = BackupState.BACKED_UP
                 file.state = BackupState.BACKED_UP
                 target.add_node(file)
 
 
+def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree):
+    path = file_path
+    parents: List[str] = []
+    while path != "":
+        path = os.path.dirname(path)
+        parents.append(path)
+    if not parents:
+        return
+    parents.pop()  # pop root path
+    while parents:
+        path = parents.pop()
+        parent = source_tree.get(path)
+        if not target.get(path):
+            os.mkdir(os.path.join(target.root, path))
+            # TODO: copy dir permissions
+            target.add_node(parent)
+
+
 def copy_file(src: str, dst: str):
     if not os.path.isfile(src) and not os.path.islink(src):
         logging.warning(f'source file does not exist: {src}')
         return
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
     # TODO: error handling
     # TODO: make sure dst is not an existing directory
-    # TODO: copy dir permissions
     # copy content, stat-info (mode too), timestamps...
     shutil.copy2(src, dst, follow_symlinks=False)
     if sys.platform != "win32":

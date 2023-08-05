@@ -47,7 +47,7 @@ class State:
             else:
                 file.state = BackupState.NOT_BACKED_UP
         for target in self.targets:
-            for node in target.nodes:
+            for node in target.all_files():
                 current_item: FileNode = self.tree.get_file(node.path)
                 if any(pattern.search(node.path) for pattern in exclude_patterns):
                     logging.warning(f"ignoring target file {node.path}")
