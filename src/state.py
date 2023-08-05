@@ -67,6 +67,7 @@ class State:
             raise Exception("archiving not yet implemented")
         else:
             backup.clean_old_files(self.targets)
+        # TODO: also sync permissions on existing files/dirs
         # create bundles
         bundles: BackupBundles = BackupBundles.from_tree(self.tree)
         backup.backup_bundles(self.targets, bundles.sorted(), self.tree)
