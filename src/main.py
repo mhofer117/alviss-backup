@@ -15,8 +15,12 @@ stderr_handler = logging.StreamHandler(stream=sys.stderr)
 stderr_handler.addFilter(lambda rec: rec.levelno > logging.INFO)
 logging.basicConfig(format='%(asctime)s %(levelname)s %(message)s', level=logging.DEBUG, handlers=[stdout_handler, stderr_handler])
 
+
 # initialize example state from hardcoded values
-test_root: str = 'D:\\data\\android'
+if sys.platform != "win32":
+    test_root: str = '/home/mhofer/tmp'
+else:
+    test_root: str = 'D:\\data\\android'
 # test_tree: Tree = Tree.from_source_dir(test_root)
 # test_bundles: BackupBundles = BackupBundles.from_tree(test_tree)
 # target1 = BackupTarget("target1", "D:\\data\\incremental-spanning-backup\\target1", 500 * 1024 * 1024, [], [])

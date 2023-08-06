@@ -1,8 +1,9 @@
 import os
-import logging
-import shutil
 import sys
-from typing import List
+import stat
+import shutil
+import logging
+from typing import List, Optional
 
 from bundle import BackupBundle
 from target import BackupTarget
@@ -46,7 +47,7 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
                 src = os.path.join(source_tree.root, file.path)
                 dst = os.path.join(target.root, file.path)
                 create_path_for_file(target, file.path, source_tree)
-                copy_file(src, dst)
+                copy_file(src, dst, file.mtime, file.mode, file.uid, file.gid)
                 original.state = BackupState.BACKED_UP
                 file.state = BackupState.BACKED_UP
                 target.add_node(file)
@@ -76,15 +77,37 @@ def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree
             target.add_node(parent)
 
 
-def copy_file(src: str, dst: str):
+def copy_file(src: str, dst: str, mtime: float, mode: int, uid: Optional[int], gid: Optional[int]):
     if not os.path.isfile(src) and not os.path.islink(src):
-        logging.warning(f'source file does not exist: {src}')
+        logging.warning(f'not a file or symlink, skipping: {src}')
         return
-    # TODO: error handling
-    # TODO: make sure dst is not an existing directory
-    # copy content, stat-info (mode too), timestamps...
-    shutil.copy2(src, dst, follow_symlinks=False)
-    if sys.platform != "win32":
-        # copy owner on non-windows platforms
-        st = os.stat(src)
-        os.chown(dst, st.st_uid, st.st_gid)
+    if os.path.isdir(dst):
+        if len(os.listdir(dst)) == 0:
+            os.rmdir(dst)
+        else:
+            logging.warning(f'dst is a directory with content, cannot copy file to: {dst}')
+            return
+    # os implementation of chmod is buggy and will error if follow_symlinks is false but not supported,
+    # even if src is a file, so the error is useless...
+    # for this reason, set follow_symlinks to True unless the file is actually a symlink
+    follow_symlinks = True
+    if os.path.islink(src):
+        follow_symlinks = False
+    # copy content
+    shutil.copyfile(src, dst, follow_symlinks=follow_symlinks)
+    # copy timestamps and
+    os.utime(dst, (mtime, mtime))  # should be (atime, mtime), but I don't care about atime
+    # ignore flags and extended filesystem attributes (for now), see shutil.copystat/shutil._copyxattr
+    try:
+        # copy mode (as far as possible)
+        os.chmod(dst, stat.S_IMODE(mode), follow_symlinks=follow_symlinks)
+    except NotImplementedError:
+        # chmod not supported for symlinks on this platform, ignore
+        pass
+    if getattr(os, 'chown', False) and (uid or gid):
+        # copy ownership if possible
+        if not uid:
+            uid = -1
+        if not gid:
+            gid = -1
+        os.chown(dst, uid, gid, follow_symlinks=False)

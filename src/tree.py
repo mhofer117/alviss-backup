@@ -16,41 +16,60 @@ class NodeType(str, Enum):
 
 
 class TreeNode:
-    def __init__(self, type: NodeType, path: str, mtime: float, depth: int, size: int):
+    def __init__(
+        self,
+        type: NodeType, path: str, depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int]
+    ):
         self.type = type
         self.path = path
         # self.mtime = str(datetime.datetime.utcfromtimestamp(mtime))
-        self.mtime = mtime
         self.depth = depth
         self.size = size
-        self.imode = stat.S_IMODE  # todo: use with chmod
-        self.uid = stat.ST_UID
-        self.gid = stat.ST_GID
-    
+        self.mtime = mtime
+        self.mode = mode
+        self.uid = uid
+        self.gid = gid
+
     @staticmethod
-    def from_json(json_dct):
+    def from_json(json_dct: dict):
+        path: str = json_dct.get('path', None)
+        depth: int = json_dct.get('depth', None)
+        size: int = json_dct.get('size', None)
+        mtime: float = json_dct.get('mtime', None)
+        mode: int = json_dct.get('mode', None)
+        uid: int = json_dct.get('uid', None)
+        gid: int = json_dct.get('gid', None)
         if json_dct['type'] == NodeType.DIRECTORY:
-            return DirNode(json_dct['path'], json_dct['mtime'], json_dct['depth'], json_dct['size'], json_dct['children'])
+            children: List[str] = json_dct.get('children', [])
+            return DirNode(path, depth, size, mtime, mode, uid, gid, children)
         if json_dct['type'] == NodeType.FILE:
-            return FileNode(json_dct['path'], json_dct['mtime'], json_dct['depth'], json_dct['size'],
-                            BackupState(json_dct['state']))
+            state: str = json_dct.get('state', BackupState.NOT_BACKED_UP)
+            return FileNode(path, depth, size, mtime, mode, uid, gid, BackupState(state))
         raise TypeError(f'JSON dictionary {json_dct} cannot be deserialized into TreeNode')
 
 
 class DirNode(TreeNode):
 
-    def __init__(self, path: str, mtime: float, depth: int, size: int, children: List[str]):
+    def __init__(
+        self,
+        path: str, depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int],
+        children: List[str]
+    ):
         self.children = children
-        TreeNode.__init__(self, NodeType.DIRECTORY, path, mtime, depth, size)
+        TreeNode.__init__(self, NodeType.DIRECTORY, path, depth, size, mtime, mode, uid, gid)
 
     def equals(self, other: TreeNode):
         return isinstance(other, DirNode) and self.path == other.path
 
 
 class FileNode(TreeNode):
-    def __init__(self, path: str, mtime: float, depth: int, size: int, state: BackupState = BackupState.NOT_BACKED_UP):
+    def __init__(
+        self,
+        path: str, depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int],
+        state: BackupState = BackupState.NOT_BACKED_UP
+    ):
         self.state = state
-        TreeNode.__init__(self, NodeType.FILE, path, mtime, depth, size)
+        TreeNode.__init__(self, NodeType.FILE, path, depth, size, mtime, mode, uid, gid)
 
     def equals(self, other: TreeNode):
         return isinstance(other,
@@ -131,44 +150,58 @@ class Tree:
     @staticmethod
     def from_source_dir(path: str):
         # TODO: check for magic file and raise error
-        return Tree(path, Tree._build(path))
+        return Tree(
+            path,
+            Tree._build(path)
+        )
 
     @staticmethod
     def from_target_dir(path: str):
         # TODO: check for magic file and warn
-        return Tree(path, Tree._build(path))
+        return Tree(
+            path,
+            Tree._build(path)
+        )
 
     @staticmethod
     def _build(path: str) -> List[TreeNode]:
+        entry_stat = os.stat(path, follow_symlinks=False)
+        return Tree._process_node(path, True, entry_stat, "", -1)
+
+    @staticmethod
+    def _process_node(path: str, is_dir: bool, entry_stat: os.stat_result, relpath, depth: int) -> List[TreeNode]:
         nodes: List[TreeNode] = []
-        stat = os.stat(path, follow_symlinks=False)
-        children: List[TreeNode] = Tree._walk(path, from_root="", depth=0)
-        direct_children: List[str] = list(filter(lambda c: c.depth == 0, children))
-        size: int = sum(c.size for c in direct_children)
-        nodes.append(DirNode(
-            "", stat.st_mtime, -1, size,
-            list(map(lambda c: os.path.basename(c.path), direct_children))
-        ))
-        nodes.extend(children)
+        size: int = entry_stat.st_size
+        mtime: float = entry_stat.st_mtime
+        mode: int = entry_stat.st_mode
+        uid: Optional[int] = None
+        gid: Optional[int] = None
+        if getattr(os, 'chown', False):
+            uid: int = entry_stat.st_uid
+            gid: int = entry_stat.st_gid
+        if is_dir:
+            children: List[TreeNode] = Tree._walk_dir(path, from_root=relpath, depth=depth + 1)
+            direct_children: List[str] = list(filter(lambda c: c.depth == depth + 1, children))
+            size: int = sum(c.size for c in direct_children)
+            nodes.append(DirNode(
+                relpath, depth, size, mtime, mode, uid, gid,
+                list(map(lambda c: os.path.basename(c.path), direct_children))
+            ))
+            nodes.extend(children)
+        else:
+            nodes.append(FileNode(relpath, depth, size, mtime, mode, uid, gid))
         return nodes
 
     @staticmethod
-    def _walk(path: str, from_root: str, depth: int) -> List[TreeNode]:
+    def _walk_dir(path: str, from_root: str, depth: int) -> List[TreeNode]:
         nodes: List[TreeNode] = []
+        entry: os.DirEntry
         for entry in os.scandir(path):
-            stat = entry.stat(follow_symlinks=False)
+            entry_stat: os.stat_result = entry.stat(follow_symlinks=False)
             relpath = os.path.join(from_root, entry.name)
-            if entry.is_dir(follow_symlinks=False):
-                children: List[TreeNode] = Tree._walk(entry.path, from_root=relpath, depth=depth + 1)
-                direct_children: List[str] = list(filter(lambda c: c.depth == depth + 1, children))
-                size: int = sum(c.size for c in direct_children)
-                nodes.append(DirNode(
-                    relpath, stat.st_mtime, depth, size,
-                    list(map(lambda c: os.path.basename(c.path), direct_children))
-                ))
-                nodes.extend(children)
-            else:
-                nodes.append(FileNode(relpath, stat.st_mtime, depth, stat.st_size))
+            nodes.extend(
+                Tree._process_node(entry.path, entry.is_dir(follow_symlinks=False), entry_stat, relpath, depth)
+            )
         return nodes
 
     @staticmethod
