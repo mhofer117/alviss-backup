@@ -9,21 +9,13 @@ from tree import Tree, TreeNode, FileNode, BackupState, DirNode
 state_file = '.alviss-state-target.json'
 
 
-class BackupTarget:
+class BackupTarget(Tree):
     def __init__(self, name: str, root: str, size: int, nodes: List[TreeNode]):
-        self.name = name
-        self.root = root
-        self.size = size
-        self._nodes: dict = {}
-        self._add_all(nodes)
+        super().__init__(root, nodes)
+        self.name: str = name
+        self.size: int = size
+        # self.used_size = self.get("").size
         self.used_size: int = sum(node.size for node in nodes)
-
-    def _add(self, node: TreeNode):
-        self._nodes[node.path] = node
-
-    def _add_all(self, nodes: List[TreeNode]):
-        for node in nodes:
-            self._nodes[node.path] = node
 
     def _remove(self, node: TreeNode):
         del self._nodes[node.path]
@@ -35,50 +27,32 @@ class BackupTarget:
         if not self.is_available():
             logging.warning(f'target is offline: {self.name} at {self.root}')
             return
-        tree = Tree.from_target_dir(self.root)
-        self._nodes: dict = {}
-        self._add_all(tree.all())
-        self.used_size = tree.get("").size
-
-    def get(self, path: str) -> Optional[TreeNode]:
-        if path in self._nodes.keys():
-            return self._nodes[path]
-        else:
-            return None
+        super().refresh()
+        self.used_size = self.get("").size
 
     def add_node(self, node: TreeNode):
-        if isinstance(node, FileNode):
-            parent = self.get(os.path.dirname(node.path))
-            if not parent:
-                raise Exception(f"File added to target without parent directory: {node.path}")
+        parent = self.get_dir(os.path.dirname(node.path))
+        if not parent:
+            raise Exception(f"File added to target without parent directory: {node.path}")
+        parent.size += node.size
+        parent.children.append(os.path.basename(node.path))
+        while parent and parent.path != "":
+            parent = self.get_dir(os.path.dirname(parent.path))
             parent.size += node.size
-            self.used_size += node.size
+        self.used_size += node.size
         self._add(node)
 
-    def remove_node(self, node: FileNode):
-        if isinstance(node, FileNode):
-            parent = self.get(os.path.dirname(node.path))
-            if not parent:
-                raise Exception(f"File removed from target but parent directory is missing: {node.path}")
-            parent.size += node.size
-            self.used_size += node.size
+    def remove_node(self, node: TreeNode):
+        parent = self.get_dir(os.path.dirname(node.path))
+        if not parent:
+            raise Exception(f"File removed from target but parent directory is missing: {node.path}")
+        parent.size -= node.size
+        parent.children.remove(os.path.basename(node.path))
+        while parent and parent.path != "":
+            parent = self.get_dir(os.path.dirname(parent.path))
+            parent.size -= node.size
+        self.used_size -= node.size
         self._remove(node)
-
-    def all(self) -> List[TreeNode]:
-        nodes: List[TreeNode] = []
-        for node in self._nodes.values():
-            if isinstance(node, TreeNode):
-                nodes.append(node)
-            else:
-                logging.error(f"Invalid node in target: {node}")
-        return nodes
-
-    def all_files(self) -> List[FileNode]:
-        nodes: List[FileNode] = []
-        for node in self.all():
-            if isinstance(node, FileNode):
-                nodes.append(node)
-        return nodes
 
     def get_backed_up(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.BACKED_UP, self.all_files()))

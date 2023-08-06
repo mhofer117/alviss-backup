@@ -1,4 +1,6 @@
 import os
+import logging
+import stat
 from enum import Enum
 from typing import List, Optional
 
@@ -47,6 +49,14 @@ class TreeNode:
             return FileNode(path, depth, size, mtime, mode, uid, gid, BackupState(state))
         raise TypeError(f'JSON dictionary {json_dct} cannot be deserialized into TreeNode')
 
+    def equals(self, other: object):
+        raise NotImplementedError(f"not implemented for {self}")
+
+    def permissions_equal(self, other: object):
+        return isinstance(other, TreeNode) and \
+            stat.S_IMODE(self.mode) == stat.S_IMODE(other.mode) and \
+            self.uid == other.uid and self.gid == other.gid
+
 
 class DirNode(TreeNode):
 
@@ -58,8 +68,9 @@ class DirNode(TreeNode):
         self.children = children
         TreeNode.__init__(self, NodeType.DIRECTORY, path, depth, size, mtime, mode, uid, gid)
 
-    def equals(self, other: TreeNode):
-        return isinstance(other, DirNode) and self.path == other.path
+    def equals(self, other: object):
+        return isinstance(other, DirNode) and \
+            self.path == other.path
 
 
 class FileNode(TreeNode):
@@ -71,9 +82,9 @@ class FileNode(TreeNode):
         self.state = state
         TreeNode.__init__(self, NodeType.FILE, path, depth, size, mtime, mode, uid, gid)
 
-    def equals(self, other: TreeNode):
-        return isinstance(other,
-                          FileNode) and self.path == other.path and self.mtime == other.mtime and self.size == other.size
+    def equals(self, other: object):
+        return isinstance(other, FileNode) and \
+            self.path == other.path and self.mtime == other.mtime and self.size == other.size
 
 
 class Tree:
@@ -92,17 +103,12 @@ class Tree:
     def all(self) -> List[TreeNode]:
         nodes: List[TreeNode] = []
         for node in self._nodes.values():
+            if node.path == "":
+                continue  # ignore root node
             if isinstance(node, TreeNode):
                 nodes.append(node)
             else:
                 logging.error(f"Invalid node in tree: {node}")
-        return nodes
-
-    def all_files(self) -> List[FileNode]:
-        nodes: List[FileNode] = []
-        for node in self.all():
-            if isinstance(node, FileNode):
-                nodes.append(node)
         return nodes
 
     def all_dirs(self) -> List[DirNode]:
@@ -112,16 +118,30 @@ class Tree:
                 nodes.append(node)
         return nodes
 
+    def all_files(self) -> List[FileNode]:
+        nodes: List[FileNode] = []
+        for node in self.all():
+            if isinstance(node, FileNode):
+                nodes.append(node)
+        return nodes
+
     def get(self, path: str) -> Optional[TreeNode]:
         if path in self._nodes.keys():
             return self._nodes[path]
         else:
             return None
 
+    def get_dir(self, path: str) -> Optional[DirNode]:
+        node = self.get(path)
+        if isinstance(node, DirNode):
+            return node
+        else:
+            return None
+
     def get_file(self, path: str) -> Optional[FileNode]:
-        file = self.get(path)
-        if isinstance(file, FileNode):
-            return file
+        node = self.get(path)
+        if isinstance(node, FileNode):
+            return node
         else:
             return None
 
@@ -130,7 +150,7 @@ class Tree:
         for child in node.children:
             child_found = self.get(os.path.join(node.path, child))
             if not child_found:
-                raise Exception(f'Could not find child {child} in {node.path}, -{os.path.join(node.path, child)}-')
+                raise Exception(f"Could not find child '{child}' in '{node.path}'")
             children.append(child_found)
         return children
 
@@ -144,7 +164,7 @@ class Tree:
         return files
 
     def refresh(self):
-        self._nodes = {}
+        self._nodes: dict = {}
         self._add_all(Tree._build(self.root))
 
     @staticmethod

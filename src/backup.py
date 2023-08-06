@@ -3,11 +3,12 @@ import sys
 import stat
 import shutil
 import logging
+from copy import copy
 from typing import List, Optional
 
 from bundle import BackupBundle
 from target import BackupTarget
-from tree import Tree, BackupState, FileNode
+from tree import Tree, BackupState, FileNode, DirNode
 
 
 def clean_old_files(targets: List[BackupTarget]):
@@ -16,14 +17,57 @@ def clean_old_files(targets: List[BackupTarget]):
             continue
         for file in target.get_obsolete():
             path = os.path.join(target.root, file.path)
-            parent_dir = os.path.dirname(path)
             logging.debug(f'removing {file.path} in {target.name}')
             os.remove(path)
-            while len(os.listdir(parent_dir)) == 0:
-                logging.debug(f'removing {os.path.relpath(parent_dir, target.root)} in {target.name}')
-                os.rmdir(parent_dir)
-                parent_dir = os.path.dirname(parent_dir)
             target.remove_node(file)
+
+
+def clean_obsolete_dirs(targets: List[BackupTarget], source_tree: Tree):
+    for target in targets:
+        if not target.is_available():
+            continue
+        for node in sorted(target.all_dirs(), key=lambda d: d.depth, reverse=True):
+            if len(node.children) > 0:
+                continue
+            logging.debug(f'removing {node.path} in {target.name}')
+            os.rmdir(os.path.join(target.root, node.path))
+            target.remove_node(node)
+            parent: DirNode = target.get_dir(os.path.dirname(node.path))
+            parent.mtime = 0  # reset mtime so it will be re-set after copy operations finished
+
+
+def sync_permissions(targets: List[BackupTarget], source_tree: Tree):
+    for target in targets:
+        if not target.is_available():
+            continue
+        for node in target.all():
+            if isinstance(node, FileNode) and node.state == BackupState.IGNORE:
+                continue
+            source = source_tree.get(node.path)
+            if not source:
+                logging.warning(f"source not found in tree: {node.path}")
+                continue
+            if not node.permissions_equal(source):
+                logging.debug(f'updating permissions of {node.path} in {target.name}')
+                dst = os.path.join(target.root, node.path)
+                set_permissions(dst, source.mode, source.uid, source.gid)
+
+
+def sync_directory_times(targets: List[BackupTarget], source_tree: Tree):
+    for target in targets:
+        if not target.is_available():
+            continue
+        for node in target.all_dirs():
+            if all(c.state == BackupState.IGNORE for c in target.all_files_below([node])):
+                continue
+            source = source_tree.get(node.path)
+            if not source:
+                logging.warning(f"source not found in tree: {node.path}")
+                continue
+            if node.mtime != source.mtime:
+                logging.debug(f'updating mtime of {node.path} in {target.name}')
+                dst = os.path.join(target.root, node.path)
+                os.utime(dst, (source.mtime, source.mtime))
 
 
 def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], source_tree: Tree):
@@ -46,13 +90,23 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
                     continue
                 src = os.path.join(source_tree.root, file.path)
                 dst = os.path.join(target.root, file.path)
+                # create required directories and fill affected_dirs
                 create_path_for_file(target, file.path, source_tree)
-                copy_file(src, dst, file.mtime, file.mode, file.uid, file.gid)
+                parent_dir = target.get_dir(os.path.dirname(file.path))
+                parent_dir.mtime = 0  # reset mtime so it will be re-set after copy operations finished
+                # copy file
+                copy_file(src, dst)
+                # copy timestamps
+                os.utime(dst, (file.mtime, file.mtime))  # should be (atime, mtime), but I don't care about atime
+                # copy permissions
+                set_permissions(dst, file.mode, file.uid, file.gid)
+                # update states and add to target
                 original.state = BackupState.BACKED_UP
                 file.state = BackupState.BACKED_UP
-                target.add_node(file)
+                target.add_node(copy(file))
 
 
+# returns all affected dirs by file operation (they must have mtime re-set)
 def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree):
     path = file_path
     parents: List[str] = []
@@ -60,24 +114,21 @@ def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree
         path = os.path.dirname(path)
         parents.append(path)
     if not parents:
-        return
+        return []
     parents.pop()  # pop root path
     while parents:
         path = parents.pop()
-        parent = source_tree.get(path)
+        source = source_tree.get_dir(path)
         if not target.get(path):
-            src = os.path.join(source_tree.root, path)
             dst = os.path.join(target.root, path)
             os.mkdir(dst)
-            shutil.copystat(src, dst, follow_symlinks=False)
-            if sys.platform != "win32":
-                # copy owner on non-windows platforms
-                st = os.stat(src)
-                os.chown(dst, st.st_uid, st.st_gid)
-            target.add_node(parent)
+            set_permissions(dst, source.mode, source.uid, source.gid)
+            node = copy(source)
+            node.children = []
+            target.add_node(node)
 
 
-def copy_file(src: str, dst: str, mtime: float, mode: int, uid: Optional[int], gid: Optional[int]):
+def copy_file(src: str, dst: str):
     if not os.path.isfile(src) and not os.path.islink(src):
         logging.warning(f'not a file or symlink, skipping: {src}')
         return
@@ -87,16 +138,17 @@ def copy_file(src: str, dst: str, mtime: float, mode: int, uid: Optional[int], g
         else:
             logging.warning(f'dst is a directory with content, cannot copy file to: {dst}')
             return
+    # copy content
+    shutil.copyfile(src, dst, follow_symlinks=False)
+
+
+def set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int]):
     # os implementation of chmod is buggy and will error if follow_symlinks is false but not supported,
     # even if src is a file, so the error is useless...
     # for this reason, set follow_symlinks to True unless the file is actually a symlink
     follow_symlinks = True
-    if os.path.islink(src):
+    if os.path.islink(dst):
         follow_symlinks = False
-    # copy content
-    shutil.copyfile(src, dst, follow_symlinks=follow_symlinks)
-    # copy timestamps and
-    os.utime(dst, (mtime, mtime))  # should be (atime, mtime), but I don't care about atime
     # ignore flags and extended filesystem attributes (for now), see shutil.copystat/shutil._copyxattr
     try:
         # copy mode (as far as possible)
@@ -106,8 +158,8 @@ def copy_file(src: str, dst: str, mtime: float, mode: int, uid: Optional[int], g
         pass
     if getattr(os, 'chown', False) and (uid or gid):
         # copy ownership if possible
-        if not uid:
+        if uid is None:
             uid = -1
-        if not gid:
+        if gid is None:
             gid = -1
         os.chown(dst, uid, gid, follow_symlinks=False)
