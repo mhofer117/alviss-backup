@@ -20,6 +20,8 @@ def clean_old_files(targets: List[BackupTarget]):
             logging.debug(f'removing {file.path} in {target.name}')
             os.remove(path)
             target.remove_node(file)
+            parent: DirNode = target.get_dir(os.path.dirname(file.path))
+            parent.mtime = 0  # reset mtime so it will be re-set after copy operations finished
 
 
 def clean_obsolete_dirs(targets: List[BackupTarget], source_tree: Tree):
