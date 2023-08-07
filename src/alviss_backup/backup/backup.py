@@ -8,11 +8,9 @@ from copy import copy
 from datetime import date
 from typing import List, Optional
 
-from bundle import BackupBundle
-from target import BackupTarget
-from tree import Tree, BackupState, FileNode, DirNode
-
-archive_directory = '.alviss-archive'
+from .bundle import BackupBundle
+from alviss_backup.state import Tree, BackupState, FileNode, DirNode, BackupTarget
+from alviss_backup.constants import archive_directory
 
 
 def archive_old_files(targets: List[BackupTarget], excludes: List[str]):

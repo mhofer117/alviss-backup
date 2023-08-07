@@ -1,6 +1,6 @@
 from typing import List
 
-from tree import BackupState, Tree, TreeNode, FileNode, DirNode
+from alviss_backup.state import BackupState, Tree, TreeNode, FileNode, DirNode
 
 
 class BackupBundle:

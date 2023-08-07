@@ -3,8 +3,7 @@ import logging
 import json
 from typing import List, Optional
 
-from bundle import BackupBundles
-from tree import Tree, TreeNode, FileNode, BackupState, DirNode
+from .tree import Tree, TreeNode, FileNode, BackupState, DirNode
 
 state_file = '.alviss-state-target.json'
 

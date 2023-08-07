@@ -2,16 +2,15 @@ import os
 import logging
 import json
 import re
-import backup
 
 from datetime import datetime, timezone
 from json import JSONEncoder
 from typing import List, Optional
 
-from target import BackupTarget, state_file as state_file_target
-from bundle import BackupBundles, BackupBundle
-from tree import Tree, TreeNode, FileNode, BackupState
-from util import format_size
+from .target import BackupTarget, state_file as state_file_target
+from .tree import Tree, TreeNode, FileNode, BackupState
+from alviss_backup.constants import archive_directory
+from alviss_backup.util import format_size
 
 state_file = '.alviss-state.json'
 
@@ -24,7 +23,6 @@ class State:
         self.targets = targets
         # TODO: allow configuring from CLI
         self.magic_files: List[str] = ['Pictures']
-        self.archive: bool = True
 
     def check_available(self) -> bool:
         for magic_file in self.magic_files:
@@ -65,28 +63,10 @@ class State:
                     node.state = BackupState.BACKED_UP
                     # also mark original node as backed up
                     current_item.state = BackupState.BACKED_UP
-                elif node.path.startswith(backup.archive_directory):
+                elif node.path.startswith(archive_directory):
                     node.state = BackupState.IGNORE
                 else:
                     node.state = BackupState.OBSOLETE
-
-    def run_backup(self):
-        if not self.targets:
-            raise Exception("No targets configured for {}".format(self.tree.root))
-        self.refresh()
-        if self.archive:
-            # TODO: make exclude configurable
-            exclude = []
-            backup.archive_old_files(self.targets, ignore)
-        else:
-            backup.clean_old_files(self.targets)
-        backup.clean_obsolete_dirs(self.targets)
-        backup.sync_permissions(self.targets, self.tree)
-        # create bundles
-        bundles: BackupBundles = BackupBundles.from_tree(self.tree)
-        backup.backup_bundles(self.targets, bundles.sorted(), self.tree)
-        backup.sync_directory_times(self.targets, self.tree)
-        self.save()
 
     def json(self) -> str:
         return json.dumps(self, indent=4, cls=StateEncoder)
@@ -166,7 +146,6 @@ class StateEncoder(JSONEncoder):
     def default(self, obj):
         if isinstance(obj, State):
             return {'@type': obj.__class__.__name__, **obj.__dict__}
-        if isinstance(obj, TreeNode) or isinstance(obj, BackupTarget) or isinstance(obj, Tree)\
-            or isinstance(obj, BackupBundles) or isinstance(obj, BackupBundle):
+        if isinstance(obj, TreeNode) or isinstance(obj, BackupTarget) or isinstance(obj, Tree):
             return obj.__dict__
         return json.JSONEncoder.default(self, obj)
