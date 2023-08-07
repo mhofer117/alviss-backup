@@ -81,6 +81,9 @@ class BackupTarget(Tree):
     def get_backed_up(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.BACKED_UP, self.all_files()))
 
+    def get_archived(self) -> List[FileNode]:
+        return list(filter(lambda node: node.state == BackupState.ARCHIVED, self.all_files()))
+
     def get_obsolete(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.OBSOLETE, self.all_files()))
 

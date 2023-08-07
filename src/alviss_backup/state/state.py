@@ -76,11 +76,12 @@ class State:
         total_target_size = sum(t.size for t in self.targets)
         logging.info("Total target size: {}".format(format_size(total_target_size)))
         all_files = list(filter(lambda file: file.state != BackupState.IGNORE, self.tree.all_files()))
+        all_files_size = sum(f.size for f in all_files)
         backed_up = list(filter(lambda node: node.state == BackupState.BACKED_UP, all_files))
-        backed_up_size = sum(c.size for c in backed_up)
+        backed_up_size = sum(f.size for f in backed_up)
         logging.info(
             "Total backed up: {}/{}, {}/{}"
-            .format(len(backed_up), len(all_files), format_size(backed_up_size), format_size(self.size()))
+            .format(len(backed_up), len(all_files), format_size(backed_up_size), format_size(all_files_size))
         )
         for target in self.targets:
             status = "AVAILABLE"
@@ -93,6 +94,9 @@ class State:
             backed_up = target.get_backed_up()
             backed_up_size = sum(c.size for c in backed_up)
             logging.info(" -> {:n} backed up, size: {}".format(len(backed_up), format_size(backed_up_size)))
+            archived = target.get_archived()
+            archived_size = sum(c.size for c in archived)
+            logging.info(" -> {:n} archived, size: {}".format(len(archived), format_size(archived_size)))
             obsolete = target.get_obsolete()
             obsolete_size = sum(c.size for c in obsolete)
             # logging.debug(json.dumps(obsolete, indent=4, cls=StateEncoder))
