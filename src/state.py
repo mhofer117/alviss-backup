@@ -22,10 +22,19 @@ class State:
         self.timestamp = timestamp
         self.tree = tree
         self.targets = targets
+        # TODO: allow configuring from CLI
+        self.magic_files: List[str] = ['Pictures']
         self.archive: bool = False
 
+    def check_available(self) -> bool:
+        for magic_file in self.magic_files:
+            if not os.path.exists(os.path.join(self.tree.root, magic_file)):
+                logging.error(f'source is offline: {self.tree.root}')
+                exit(1)
+        return True
+
     def refresh(self):
-        # TODO: add support for magic file(s) existence checks
+        self.check_available()
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
         self.tree.refresh()
         for target in self.targets:
@@ -80,8 +89,9 @@ class State:
         return json.dumps(self, indent=4, cls=StateEncoder)
 
     def status(self):
+        self.check_available()
         if not self.timestamp:
-            logging.error("alviss backup not yet initialized at {}".format(self.tree.root))
+            logging.error(f'alviss backup not yet initialized at {self.tree.root}')
             return
         logging.info("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
         total_target_size = sum(t.size for t in self.targets)

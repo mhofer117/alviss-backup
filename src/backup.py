@@ -71,16 +71,19 @@ def sync_directory_times(targets: List[BackupTarget], source_tree: Tree):
 
 
 def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], source_tree: Tree):
-    # TODO: check if a bundle is too big to fit any of the targets, print warning or error out?
     for target in targets:
         if not target.is_available():
             continue
-        for bundle in bundles:
+        for bundle in bundles.copy():  # bundles list must be copied, so we can remove elements during iteration
             bundle_files = bundle.get_files_for_backup()
             if not bundle_files:
+                bundles.remove(bundle)
                 continue
             bundle_size = sum(file.size for file in bundle_files)
             if bundle_size > (target.size - target.used_size):
+                if not any(bundle_size <= (t.size - t.used_size) for t in targets):
+                    logging.error(f'Bundle is too big to fit any target: {bundle.common_path}')
+                    bundles.remove(bundle)
                 continue
             logging.debug(f'backing up {bundle.common_path} to {target.name}')
             for file in bundle_files:
@@ -104,6 +107,7 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
                 original.state = BackupState.BACKED_UP
                 file.state = BackupState.BACKED_UP
                 target.add_node(copy(file))
+            bundles.remove(bundle)
 
 
 # returns all affected dirs by file operation (they must have mtime re-set)

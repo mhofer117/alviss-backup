@@ -168,22 +168,6 @@ class Tree:
         self._add_all(Tree._build(self.root))
 
     @staticmethod
-    def from_source_dir(path: str):
-        # TODO: check for magic file and raise error
-        return Tree(
-            path,
-            Tree._build(path)
-        )
-
-    @staticmethod
-    def from_target_dir(path: str):
-        # TODO: check for magic file and warn
-        return Tree(
-            path,
-            Tree._build(path)
-        )
-
-    @staticmethod
     def _build(path: str) -> List[TreeNode]:
         entry_stat = os.stat(path, follow_symlinks=False)
         return Tree._process_node(path, True, entry_stat, "", -1)

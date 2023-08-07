@@ -13,12 +13,7 @@ class BackupBundle:
         return min(self.nodes, key=lambda file: file.mtime).mtime
 
     def get_files_for_backup(self):
-        return list(
-            filter(
-                lambda file: file.state == BackupState.NOT_BACKED_UP,
-                self.nodes
-            )
-        )
+        return list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, self.nodes))
 
 
 class BackupBundles(dict):
