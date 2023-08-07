@@ -1,20 +1,19 @@
-import os
-import sys
-import stat
-import shutil
 import logging
+import os
 import re
+import shutil
+import stat
 from copy import copy
 from datetime import date
 from typing import List, Optional
 
-from .bundle import BackupBundle
-from alviss_backup.state import Tree, BackupState, FileNode, DirNode, BackupTarget
 from alviss_backup.constants import archive_directory
+from alviss_backup.state import Tree, BackupState, BackupTarget
+from .bundle import BackupBundle
 
 
 def archive_old_files(targets: List[BackupTarget], excludes: List[str]):
-    exclude_patterns: List[re.Pattern] = list(map(lambda e: re.compile(re.escape(e)),  excludes))
+    exclude_patterns: List[re.Pattern] = list(map(lambda e: re.compile(re.escape(e)), excludes))
     for target in targets:
         if not target.is_available():
             continue

@@ -1,11 +1,9 @@
-import os
 import logging
-import json
-from typing import List, Optional
+import os
+from typing import List
 
+from alviss_backup.constants import target_state_file
 from .tree import Tree, TreeNode, FileNode, BackupState, DirNode
-
-state_file = '.alviss-state-target.json'
 
 
 class BackupTarget(Tree):
@@ -20,7 +18,11 @@ class BackupTarget(Tree):
         del self._nodes[node.path]
 
     def is_available(self) -> bool:
-        return os.path.exists(os.path.join(self.root, state_file))
+        return os.path.exists(os.path.join(self.root, target_state_file))
+
+    def touch_state_file(self):
+        with open(os.path.join(self.root, target_state_file), 'w') as f:
+            pass
 
     def refresh(self):
         if not self.is_available():
@@ -89,7 +91,7 @@ class BackupTarget(Tree):
     def save_state(self, state_encoded: str):
         if not self.is_available():
             return
-        with open(os.path.join(self.root, state_file), 'w') as f:
+        with open(os.path.join(self.root, target_state_file), 'w') as f:
             f.write(state_encoded)
             f.close()
 

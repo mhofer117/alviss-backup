@@ -1,18 +1,16 @@
-import os
-import logging
 import json
+import logging
+import os
 import re
-
 from datetime import datetime, timezone
 from json import JSONEncoder
 from typing import List, Optional
 
-from .target import BackupTarget, state_file as state_file_target
-from .tree import Tree, TreeNode, FileNode, BackupState
-from alviss_backup.constants import archive_directory
+from alviss_backup.constants import archive_directory, state_file, \
+    target_state_file
 from alviss_backup.util import format_size
-
-state_file = '.alviss-state.json'
+from .target import BackupTarget
+from .tree import Tree, TreeNode, FileNode, BackupState
 
 
 class State:
@@ -44,7 +42,7 @@ class State:
         # TODO: allow configuring excludes
         excludes: List[str] = [
             f'^{re.escape(state_file)}$',
-            f'^{re.escape(state_file_target)}$',
+            f'^{re.escape(target_state_file)}$',
         ]
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         for file in self.tree.all_files():

@@ -1,4 +1,3 @@
-
 def format_size(size: int) -> str:
     if abs(size) < 1_024:
         return "{} B".format(size)

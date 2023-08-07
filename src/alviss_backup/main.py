@@ -1,13 +1,18 @@
-import sys
 import logging
-import typer
-import alviss_backup.backup
-
+import os.path
+import sys
+from pathlib import Path
+from shutil import disk_usage
 from typing import Optional
 
-from alviss_backup.state import State, BackupTarget, Tree
+import typer
+from typing_extensions import Annotated
 
-app = typer.Typer()
+import alviss_backup.backup
+from alviss_backup.state import State, BackupTarget
+from alviss_backup.util import format_size
+
+app = typer.Typer(no_args_is_help=True)
 
 # log lower levels to stdout
 stdout_handler = logging.StreamHandler(stream=sys.stdout)
@@ -18,68 +23,84 @@ stderr_handler.addFilter(lambda rec: rec.levelno > logging.INFO)
 logging.basicConfig(format='%(asctime)s %(levelname)s %(message)s', level=logging.DEBUG,
                     handlers=[stdout_handler, stderr_handler])
 
-# initialize example state from hardcoded values
-if sys.platform != "win32":
-    test_root: str = '/home/mhofer/tmp'
-else:
-    test_root: str = 'D:\\data\\android'
-# test_tree: Tree = Tree.from_source_dir(test_root)
-# test_bundles: BackupBundles = BackupBundles.from_tree(test_tree)
-# target1 = BackupTarget("target1", "D:\\data\\incremental-spanning-backup\\target1", 500 * 1024 * 1024, [], [])
-# target1.refresh(test_tree)
-# target1.plan_backups(test_bundles)
-# target2 = BackupTarget("target2", "D:\\data\\incremental-spanning-backup\\target2", 500 * 1024 * 1024, [], [])
-# target2.refresh(test_tree)
-# target2.plan_backups(test_bundles)
-# target3 = BackupTarget("target3", "D:\\data\\incremental-spanning-backup\\target3", 500 * 1024 * 1024, [], [])
-# target3.refresh(test_tree)
-# target3.plan_backups(test_bundles)
-# State(test_root, test_tree, [target1, target2, target3]).save()
-# State(test_root, Tree(test_root, []), [target1, target2, target3]).save()
-# logging.debug("--- test state creation finished ---")
 
-
-# input TODO: allow setting from CLI
-action: Optional[str] = None
-if not action:
-    action = "backup"  # default action
-backup_root: Optional[str] = test_root
+def init_state(root: Path) -> State:
+    if not root:
+        raise Exception("No root path specified")
+    return State.init(f'{root.absolute()}')
 
 
 @app.command()
-def main():
-    # TODO: allow configuring from CLI
-    archive: bool = True
-    # process
-    if not backup_root:
-        raise Exception("No root path specified")
-    state = State.init(backup_root)
-    if action == "status":
-        state.status()
-    elif action == "backup":
-        if not state.targets:
-            raise Exception("No targets configured for {}".format(state.tree.root))
-        state.refresh()
-        if archive:
-            # TODO: make exclude configurable
-            exclude = []
-            alviss_backup.backup.archive_old_files(state.targets, exclude)
-        else:
-            alviss_backup.backup.clean_old_files(state.targets)
-        alviss_backup.backup.clean_obsolete_dirs(state.targets)
-        alviss_backup.backup.sync_permissions(state.targets, state.tree)
-        # create bundles
-        bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree)
-        alviss_backup.backup.backup_bundles(state.targets, bundles.sorted(), state.tree)
-        alviss_backup.backup.sync_directory_times(state.targets, state.tree)
-        state.save()
-        state.status()
-    elif action == "add-targets":
-        # action TODO: implement cli configuration
-        pass
+def status(root: Path):
+    state = init_state(root)
+    state.save()
+    state.status()
+
+
+@app.command()
+def backup(root: Path, archive: bool = False):
+    state = init_state(root)
+    if not state.targets:
+        raise Exception("No targets configured for {}".format(state.tree.root))
+    state.refresh()
+    if archive:
+        # TODO: make exclude configurable
+        exclude = []
+        alviss_backup.backup.archive_old_files(state.targets, exclude)
     else:
-        raise "Unknown action {}".format(action)
+        alviss_backup.backup.clean_old_files(state.targets)
+    alviss_backup.backup.clean_obsolete_dirs(state.targets)
+    alviss_backup.backup.sync_permissions(state.targets, state.tree)
+    # create bundles
+    bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree)
+    alviss_backup.backup.backup_bundles(state.targets, bundles.sorted(), state.tree)
+    alviss_backup.backup.sync_directory_times(state.targets, state.tree)
+    state.save()
+    state.status()
+
+
+@app.command()
+def add_targets(root: Path):
+    state = init_state(root)
+    added = 0
+    while True:
+        print('Enter target name, leave empty to finish:')
+        name = input()
+        if not name:
+            break
+        path: Optional[str] = None
+        while not path:
+            print(f'Enter path to new target "{name}":')
+            path = input()
+            if not os.path.isdir(path):
+                print(f'Invalid path: "{path}"')
+                path = None
+                continue
+            path = os.path.abspath(path)
+            common_path = os.path.commonpath([state.tree.root, path])
+            if common_path == state.tree.root or common_path == path:
+                print(f'Source and target path overlaps at: "{common_path}"', file=sys.stderr)
+                path = None
+                continue
+            for target in state.targets:
+                common_path = os.path.commonpath([target.root, path])
+                if common_path == target.root or common_path == path:
+                    print(f'Existing target path overlaps at: "{common_path}"', file=sys.stderr)
+                    path = None
+                    break
+        total, used, free = disk_usage(path)
+        target = BackupTarget(name, path, free, [])
+        target.touch_state_file()  # this will mark it available
+        state.targets.append(target)
+        added += 1
+        print(f'Added target {name} in "{path}" with {format_size(free)} free space')
+    if added == 0:
+        print(f'no targets added')
+        return
+    state.save()
+    print(f'added {added} targets')
+    state.status()
 
 
 if __name__ == '__main__':
-    main()
+    app()
