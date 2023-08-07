@@ -166,7 +166,11 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
             bundle_size = sum(file.size for file in bundle_files)
             if bundle_size > (target.size - target.used_size):
                 if not any(bundle_size <= (t.size - t.used_size) for t in targets):
-                    logging.error(f'Bundle is too big to fit any target: {bundle.common_path}')
+                    if len(bundle.nodes) > 1:
+                        logging.error(
+                            f'Bundle is too big to fit any target: {bundle.common_path}, '
+                            f'consider removing --bundle-depth option or add more/bigger targets'
+                        )
                     bundles.remove(bundle)
                 continue
             logging.debug(f'backing up {bundle.common_path} to {target.name}')

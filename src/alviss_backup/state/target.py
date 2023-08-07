@@ -26,7 +26,7 @@ class BackupTarget(Tree):
 
     def refresh(self):
         if not self.is_available():
-            logging.warning(f'target is offline: {self.name} at {self.root}')
+            logging.info(f'target is offline: {self.name} at {self.root}')
             return
         super().refresh()
         self.used_size = self.get_dir("").size

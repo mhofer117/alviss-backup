@@ -7,12 +7,19 @@ from typing import List, Optional
 
 import typer
 from typing_extensions import Annotated
+from enum import Enum
 
 import alviss_backup.backup
-from alviss_backup.state import State, BackupTarget
+from alviss_backup.state import State, BackupTarget, BackupState
 from alviss_backup.util import format_size
 
 app = typer.Typer(no_args_is_help=True)
+
+
+class BundleSort(str, Enum):
+    sorted_by_age_asc = "sorted_by_age_asc"
+    sorted_by_age_desc = "sorted_by_age_desc"
+
 
 # log lower levels to stdout
 stdout_handler = logging.StreamHandler(stream=sys.stdout)
@@ -61,6 +68,16 @@ def backup(
         show_default=False,
         help='Regex exclusions from archiving. matches will be deleted instead of archived!'
     )] = None,
+    bundle_depth: Annotated[Optional[int], typer.Option(
+        "--bundle-depth",
+        show_default=False,
+        help='Bundle files at given depth on same target disk. '
+             'Changed files inside a bundle may be stored on different disks anyway. '
+             '[default: disabled]'
+    )] = None,
+    bundle_sort: Annotated[Optional[BundleSort], typer.Option(
+        help='Only relevant in combination with --bundle-depth.'
+    )] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
 ):
     state = init_state(root)
@@ -75,9 +92,26 @@ def backup(
         alviss_backup.backup.clean_old_files(state.targets, dry_run)
     alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
     alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
-    # create bundles
-    bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree)
-    alviss_backup.backup.backup_bundles(state.targets, bundles.sorted(), state.tree, dry_run)
+    bundles: List[alviss_backup.backup.BackupBundle]
+    if bundle_depth is None:
+        not_backed_up = list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, state.tree.all_files()))
+        bundles = list(map(
+            lambda f: alviss_backup.backup.BackupBundle(f.path, [f]),
+            not_backed_up
+        ))
+    else:
+        # create bundles
+        bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree, bundle_depth)
+        if bundle_sort is not None:
+            bundles = bundles.sorted_by_age_asc()
+            if bundle_sort == BundleSort.sorted_by_age_asc:
+                pass
+            elif bundle_sort == BundleSort.sorted_by_age_desc:
+                bundles.reverse()
+        else:
+            print('not sorting bundles!')
+            bundles = bundles.all()
+    alviss_backup.backup.backup_bundles(state.targets, bundles, state.tree, dry_run)
     alviss_backup.backup.sync_directory_times(state.targets, state.tree, dry_run)
     state.save()
     state.status()

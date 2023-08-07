@@ -45,7 +45,7 @@ class State:
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         for file in self.tree.all_files():
             if any(pattern.search(file.path) for pattern in exclude_patterns):
-                logging.warning(f"ignoring source file {file.path}")
+                logging.debug(f"ignoring source file {file.path}")
                 file.state = BackupState.IGNORE
             else:
                 file.state = BackupState.NOT_BACKED_UP
@@ -53,7 +53,7 @@ class State:
             for node in target.all_files():
                 current_item: FileNode = self.tree.get_file(node.path)
                 if any(pattern.search(node.path) for pattern in exclude_patterns):
-                    logging.warning(f"ignoring target file {node.path}")
+                    logging.debug(f"ignoring target file {node.path}")
                     node.state = BackupState.IGNORE
                 elif current_item and node.equals(current_item):
                     node.state = BackupState.BACKED_UP

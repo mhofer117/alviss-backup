@@ -38,14 +38,14 @@ class BackupBundles(dict):
     def get(self, path: str) -> TreeNode:
         return self[path]
 
-    def sorted(self) -> List[BackupBundle]:
+    def sorted_by_age_asc(self) -> List[BackupBundle]:
         # prioritize bundles with the oldest files
         return sorted(self.all(), key=lambda bundle: bundle.oldest_age())
 
     @staticmethod
-    def from_tree(tree: Tree):
+    def from_tree(tree: Tree, max_depth):
         return BackupBundles(
-            BackupBundles._bundle_files([tree.get_dir("")], tree, -1, 1)
+            BackupBundles._bundle_files([tree.get_dir("")], tree, -1, max_depth)
         )
 
     @staticmethod
