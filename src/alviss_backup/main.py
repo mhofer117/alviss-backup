@@ -52,9 +52,14 @@ def refresh(
     root: Annotated[Path, typer.Argument(
         exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
     )],
+    excludes: Annotated[Optional[List[str]], typer.Option(
+        "--exclude",
+        show_default=False,
+        help='Regex exclusions from backup. Matches will be ignored during backup!'
+    )] = None,
 ):
     state = init_state(root)
-    state.refresh()
+    state.refresh(excludes)
     state.status()
 
 
