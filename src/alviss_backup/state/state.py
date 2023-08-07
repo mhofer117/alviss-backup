@@ -19,31 +19,29 @@ class State:
         self.timestamp = timestamp
         self.tree = tree
         self.targets = targets
-        # TODO: allow configuring from CLI
-        self.magic_files: List[str] = ['Pictures']
+        self.magic_files: List[str] = []
 
     def check_available(self) -> bool:
         for magic_file in self.magic_files:
             if not os.path.exists(os.path.join(self.tree.root, magic_file)):
-                logging.error(f'source is offline: {self.tree.root}')
+                logging.error(f'source is offline. magic file "{magic_file}" not found in {self.tree.root}')
                 exit(1)
         return True
 
-    def refresh(self):
+    def refresh(self, excludes: Optional[List[str]]):
         self.check_available()
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
         self.tree.refresh()
         for target in self.targets:
             target.refresh()
-        self.update_states()
+        self.update_states(excludes)
         self.save()
 
-    def update_states(self):
-        # TODO: allow configuring excludes
-        excludes: List[str] = [
-            f'^{re.escape(state_file)}$',
-            f'^{re.escape(target_state_file)}$',
-        ]
+    def update_states(self, excludes: Optional[List[str]]):
+        if not excludes:
+            excludes = []
+        excludes.append(f'^{re.escape(state_file)}$')
+        excludes.append(f'^{re.escape(target_state_file)}$')
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         for file in self.tree.all_files():
             if any(pattern.search(file.path) for pattern in exclude_patterns):

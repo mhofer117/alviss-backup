@@ -3,7 +3,7 @@ import os.path
 import sys
 from pathlib import Path
 from shutil import disk_usage
-from typing import Optional
+from typing import List, Optional
 
 import typer
 from typing_extensions import Annotated
@@ -31,36 +31,64 @@ def init_state(root: Path) -> State:
 
 
 @app.command()
-def status(root: Path):
+def status(
+    root: Annotated[Path, typer.Argument(
+        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+    )],
+):
     state = init_state(root)
-    state.save()
     state.status()
 
 
 @app.command()
-def backup(root: Path, archive: bool = False):
+def backup(
+    root: Annotated[Path, typer.Argument(
+        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+    )],
+    excludes: Annotated[Optional[List[str]], typer.Option(
+        "--exclude",
+        show_default=False,
+        help='Regex exclusions from backup. Matches will be ignored during backup!'
+    )] = None,
+    magic_files: Annotated[Optional[List[str]], typer.Option(
+        "--magic-file",
+        show_default=False,
+        help='Magic files that must exist in source. The list is stored in the state and could omitted on subsequent runs.'
+    )] = None,
+    archive: Annotated[bool, typer.Option()] = False,
+    archive_excludes: Annotated[Optional[List[str]], typer.Option(
+        "--archive-exclude",
+        show_default=False,
+        help='Regex exclusions from archiving. matches will be deleted instead of archived!'
+    )] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+):
     state = init_state(root)
+    if magic_files:
+        state.magic_files = magic_files
     if not state.targets:
         raise Exception("No targets configured for {}".format(state.tree.root))
-    state.refresh()
+    state.refresh(excludes)
     if archive:
-        # TODO: make exclude configurable
-        exclude = []
-        alviss_backup.backup.archive_old_files(state.targets, exclude)
+        alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
     else:
-        alviss_backup.backup.clean_old_files(state.targets)
-    alviss_backup.backup.clean_obsolete_dirs(state.targets)
-    alviss_backup.backup.sync_permissions(state.targets, state.tree)
+        alviss_backup.backup.clean_old_files(state.targets, dry_run)
+    alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
+    alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
     # create bundles
     bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree)
-    alviss_backup.backup.backup_bundles(state.targets, bundles.sorted(), state.tree)
-    alviss_backup.backup.sync_directory_times(state.targets, state.tree)
+    alviss_backup.backup.backup_bundles(state.targets, bundles.sorted(), state.tree, dry_run)
+    alviss_backup.backup.sync_directory_times(state.targets, state.tree, dry_run)
     state.save()
     state.status()
 
 
 @app.command()
-def add_targets(root: Path):
+def add_targets(
+    root: Annotated[Path, typer.Argument(
+        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+    )],
+):
     state = init_state(root)
     added = 0
     while True:
