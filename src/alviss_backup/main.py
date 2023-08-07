@@ -48,6 +48,17 @@ def status(
 
 
 @app.command()
+def refresh(
+    root: Annotated[Path, typer.Argument(
+        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+    )],
+):
+    state = init_state(root)
+    state.refresh()
+    state.status()
+
+
+@app.command()
 def backup(
     root: Annotated[Path, typer.Argument(
         exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
@@ -161,7 +172,6 @@ def add_targets(
         return
     state.save()
     print(f'added {added} targets')
-    state.status()
 
 
 if __name__ == '__main__':
