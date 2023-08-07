@@ -10,6 +10,7 @@ class BackupState(str, Enum):
     NOT_BACKED_UP = 'NOT_BACKED_UP'
     BACKED_UP = 'BACKED_UP'
     OBSOLETE = 'OBSOLETE'
+    ARCHIVED = 'ARCHIVED'
 
 
 class NodeType(str, Enum):

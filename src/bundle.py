@@ -4,7 +4,7 @@ from tree import BackupState, Tree, TreeNode, FileNode, DirNode
 
 
 class BackupBundle:
-    def __init__(self, common_path: str, nodes: List[TreeNode]):
+    def __init__(self, common_path: str, nodes: List[FileNode]):
         self.common_path = common_path
         self.nodes = nodes
         super().__init__()
@@ -12,7 +12,7 @@ class BackupBundle:
     def oldest_age(self) -> float:
         return min(self.nodes, key=lambda file: file.mtime).mtime
 
-    def get_files_for_backup(self):
+    def get_files_for_backup(self) -> List[FileNode]:
         return list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, self.nodes))
 
 
@@ -45,7 +45,7 @@ class BackupBundles(dict):
     @staticmethod
     def from_tree(tree: Tree):
         return BackupBundles(
-            BackupBundles._bundle_files([tree.get("")], tree, -1, 1)
+            BackupBundles._bundle_files([tree.get_dir("")], tree, -1, 1)
         )
 
     @staticmethod

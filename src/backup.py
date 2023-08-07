@@ -3,12 +3,83 @@ import sys
 import stat
 import shutil
 import logging
+import re
 from copy import copy
+from datetime import date
 from typing import List, Optional
 
 from bundle import BackupBundle
 from target import BackupTarget
 from tree import Tree, BackupState, FileNode, DirNode
+
+archive_directory = '.alviss-archive'
+
+
+def archive_old_files(targets: List[BackupTarget], excludes: List[str]):
+    exclude_patterns: List[re.Pattern] = list(map(lambda e: re.compile(re.escape(e)),  excludes))
+    for target in targets:
+        if not target.is_available():
+            continue
+        for file in target.get_obsolete():
+            if any(pattern.search(file.path) for pattern in exclude_patterns):
+                path = os.path.join(target.root, file.path)
+                logging.debug(f'removing file (exclude from archiving) "{file.path}" in {target.name}')
+                os.remove(path)
+                target.remove_node(file)
+                continue
+            archive_path = os.path.join(archive_directory, date.today().strftime("%Y-%m-%d"))
+            src = os.path.join(target.root, file.path)
+            dst = os.path.join(target.root, archive_path, file.path)
+            logging.debug(f'archiving {file.path} in {target.name}')
+            if os.path.isdir(dst):
+                shutil.rmtree(dst)
+            else:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.move(src, dst)
+            file.state = BackupState.ARCHIVED
+            target.move_file(file, os.path.join(archive_path, file.path))
+        archive_root = os.path.join(target.root, archive_directory)
+        if os.path.isdir(archive_root):
+            archives: List[str] = list(map(
+                lambda a: a.name,
+                filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
+            ))
+            dailies: List[str] = list(
+                sorted(filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d-\d\d', a), archives), reverse=True)
+            )
+            # keep 7 dailies and move the remaining into monthlies
+            for daily in dailies[7:]:
+                monthly = daily[:7]  # extract first 7 chars (YYYY-mm)
+                _move_archive_into(os.path.join(archive_directory, daily), os.path.join(archive_directory, monthly), target)
+                pass
+            archives: List[str] = list(map(
+                lambda a: a.name,
+                filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
+            ))
+            monthlies: List[str] = list(
+                sorted(filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d', a), archives), reverse=True)
+            )
+            # keep 6 monthlies and move the remaining into yearlies
+            for monthly in monthlies[6:]:
+                yearly = monthly[:4]  # extract first 4 chars (YYYY)
+                _move_archive_into(os.path.join(archive_directory, monthly), os.path.join(archive_directory, yearly), target)
+                pass
+            pass
+
+
+def _move_archive_into(from_archive, to_archive, target: BackupTarget):
+    logging.debug(f'moving archive {from_archive} to {to_archive} in {target.name}')
+    old_archive = target.get_dir(from_archive)
+    for file in target.all_files_below([old_archive]):
+        file_relative_path = os.path.relpath(file.path, from_archive)
+        src = os.path.join(target.root, file.path)
+        dst = os.path.join(target.root, to_archive, file_relative_path)
+        if os.path.isdir(dst):
+            shutil.rmtree(dst)
+        else:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.move(src, dst)
+        target.move_file(file, os.path.join(to_archive, file_relative_path))
 
 
 def clean_old_files(targets: List[BackupTarget]):
@@ -17,14 +88,12 @@ def clean_old_files(targets: List[BackupTarget]):
             continue
         for file in target.get_obsolete():
             path = os.path.join(target.root, file.path)
-            logging.debug(f'removing {file.path} in {target.name}')
+            logging.debug(f'removing file "{file.path}" in {target.name}')
             os.remove(path)
             target.remove_node(file)
-            parent: DirNode = target.get_dir(os.path.dirname(file.path))
-            parent.mtime = 0  # reset mtime so it will be re-set after copy operations finished
 
 
-def clean_obsolete_dirs(targets: List[BackupTarget], source_tree: Tree):
+def clean_obsolete_dirs(targets: List[BackupTarget]):
     for target in targets:
         if not target.is_available():
             continue
@@ -34,8 +103,6 @@ def clean_obsolete_dirs(targets: List[BackupTarget], source_tree: Tree):
             logging.debug(f'removing {node.path} in {target.name}')
             os.rmdir(os.path.join(target.root, node.path))
             target.remove_node(node)
-            parent: DirNode = target.get_dir(os.path.dirname(node.path))
-            parent.mtime = 0  # reset mtime so it will be re-set after copy operations finished
 
 
 def sync_permissions(targets: List[BackupTarget], source_tree: Tree):
@@ -43,7 +110,7 @@ def sync_permissions(targets: List[BackupTarget], source_tree: Tree):
         if not target.is_available():
             continue
         for node in target.all():
-            if isinstance(node, FileNode) and node.state == BackupState.IGNORE:
+            if all(c.state != BackupState.BACKED_UP for c in target.all_files_below([node])):
                 continue
             source = source_tree.get(node.path)
             if not source:
@@ -60,7 +127,7 @@ def sync_directory_times(targets: List[BackupTarget], source_tree: Tree):
         if not target.is_available():
             continue
         for node in target.all_dirs():
-            if all(c.state == BackupState.IGNORE for c in target.all_files_below([node])):
+            if all(c.state != BackupState.BACKED_UP for c in target.all_files_below([node])):
                 continue
             source = source_tree.get(node.path)
             if not source:
@@ -97,8 +164,6 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
                 dst = os.path.join(target.root, file.path)
                 # create required directories and fill affected_dirs
                 create_path_for_file(target, file.path, source_tree)
-                parent_dir = target.get_dir(os.path.dirname(file.path))
-                parent_dir.mtime = 0  # reset mtime so it will be re-set after copy operations finished
                 # copy file
                 copy_file(src, dst)
                 # copy timestamps
@@ -112,7 +177,6 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
             bundles.remove(bundle)
 
 
-# returns all affected dirs by file operation (they must have mtime re-set)
 def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree):
     path = file_path
     parents: List[str] = []
@@ -131,6 +195,7 @@ def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree
             set_permissions(dst, source.mode, source.uid, source.gid)
             node = copy(source)
             node.children = []
+            node.size = 0
             target.add_node(node)
 
 

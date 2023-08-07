@@ -24,7 +24,7 @@ class State:
         self.targets = targets
         # TODO: allow configuring from CLI
         self.magic_files: List[str] = ['Pictures']
-        self.archive: bool = False
+        self.archive: bool = True
 
     def check_available(self) -> bool:
         for magic_file in self.magic_files:
@@ -65,6 +65,8 @@ class State:
                     node.state = BackupState.BACKED_UP
                     # also mark original node as backed up
                     current_item.state = BackupState.BACKED_UP
+                elif node.path.startswith(backup.archive_directory):
+                    node.state = BackupState.IGNORE
                 else:
                     node.state = BackupState.OBSOLETE
 
@@ -73,11 +75,12 @@ class State:
             raise Exception("No targets configured for {}".format(self.tree.root))
         self.refresh()
         if self.archive:
-            # TODO: implement archiving
-            raise Exception("archiving not yet implemented")
+            # TODO: make exclude configurable
+            exclude = []
+            backup.archive_old_files(self.targets, ignore)
         else:
             backup.clean_old_files(self.targets)
-        backup.clean_obsolete_dirs(self.targets, self.tree)
+        backup.clean_obsolete_dirs(self.targets)
         backup.sync_permissions(self.targets, self.tree)
         # create bundles
         bundles: BackupBundles = BackupBundles.from_tree(self.tree)
@@ -124,7 +127,7 @@ class State:
             logging.info(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
 
     def size(self):
-        return self.tree.get("").size
+        return self.tree.get_dir("").size
 
     def save(self):
         if not os.path.isdir(self.tree.root):

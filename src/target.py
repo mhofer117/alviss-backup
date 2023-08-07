@@ -14,7 +14,7 @@ class BackupTarget(Tree):
         super().__init__(root, nodes)
         self.name: str = name
         self.size: int = size
-        # self.used_size = self.get("").size
+        # self.used_size = self.get_dir("").size
         self.used_size: int = sum(node.size for node in nodes)
 
     def _remove(self, node: TreeNode):
@@ -28,7 +28,7 @@ class BackupTarget(Tree):
             logging.warning(f'target is offline: {self.name} at {self.root}')
             return
         super().refresh()
-        self.used_size = self.get("").size
+        self.used_size = self.get_dir("").size
 
     def add_node(self, node: TreeNode):
         parent = self.get_dir(os.path.dirname(node.path))
@@ -36,6 +36,7 @@ class BackupTarget(Tree):
             raise Exception(f"File added to target without parent directory: {node.path}")
         parent.size += node.size
         parent.children.append(os.path.basename(node.path))
+        parent.mtime = 0  # reset mtime so it will be re-set after copy operations finished
         while parent and parent.path != "":
             parent = self.get_dir(os.path.dirname(parent.path))
             parent.size += node.size
@@ -48,11 +49,33 @@ class BackupTarget(Tree):
             raise Exception(f"File removed from target but parent directory is missing: {node.path}")
         parent.size -= node.size
         parent.children.remove(os.path.basename(node.path))
+        parent.mtime = 0  # reset mtime so it will be re-set after copy operations finished
         while parent and parent.path != "":
             parent = self.get_dir(os.path.dirname(parent.path))
             parent.size -= node.size
         self.used_size -= node.size
         self._remove(node)
+
+    def move_file(self, file: FileNode, new_path: str):
+        # create missing DirNote for all directories to new_path
+        parent_path = new_path
+        parents: List[str] = []
+        while parent_path != "":
+            parent_path = os.path.dirname(parent_path)
+            parents.append(parent_path)
+        parents.pop()  # pop root path
+        depth = -1
+        while parents:
+            path = parents.pop()
+            depth += 1
+            if not self.get_dir(path):
+                self.add_node(
+                    DirNode(path, depth, 0, 0, 0, None, None, [])
+                )
+        self.remove_node(file)
+        file.path = new_path
+        file.depth = depth + 1
+        self.add_node(file)
 
     def get_backed_up(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.BACKED_UP, self.all_files()))
