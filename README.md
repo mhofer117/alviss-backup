@@ -10,7 +10,8 @@ python3 src/alviss_backup/main.py
 ````
 
 # Planned features
-* [ ] allow modification / re-calculation of target size
+* [ ] allow modification / re-calculation of target size.
+      warn/make sure some space is available for the state file 
 * [ ] show copy progress
 * [ ] search targets
 * [ ] restore, partial restore

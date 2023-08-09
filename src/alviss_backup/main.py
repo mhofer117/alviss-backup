@@ -6,8 +6,6 @@ from shutil import disk_usage
 from typing import List, Optional
 
 import typer
-import difflib
-from pprint import pprint
 from typing_extensions import Annotated
 from enum import Enum
 
