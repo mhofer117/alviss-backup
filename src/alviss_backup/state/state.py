@@ -3,14 +3,13 @@ import logging
 import os
 import re
 from datetime import datetime, timezone
-from json import JSONEncoder
 from typing import List, Optional
 
 from alviss_backup.constants import archive_directory, state_file, \
     target_state_file
 from alviss_backup.util import format_size
 from .target import BackupTarget
-from .tree import Tree, TreeNode, FileNode, BackupState
+from .tree import Tree, FileNode, BackupState
 
 
 class State:
@@ -35,7 +34,6 @@ class State:
         for target in self.targets:
             target.refresh()
         self.update_states(excludes)
-        self.save()
 
     def update_states(self, excludes: Optional[List[str]]):
         if not excludes:
@@ -63,9 +61,6 @@ class State:
                     node.state = BackupState.IGNORE
                 else:
                     node.state = BackupState.OBSOLETE
-
-    def json(self) -> str:
-        return json.dumps(self, indent=4, cls=StateEncoder)
 
     def status(self):
         self.check_available()
@@ -109,15 +104,13 @@ class State:
     def size(self):
         return self.tree.get_dir("").size
 
-    def save(self):
+    # encoded state needs to be passed as parameter, otherwise we face circular dependencies
+    def save_state(self, state_encoded: str):
         if not os.path.isdir(self.tree.root):
             raise Exception("Invalid source path {}".format(self.tree.root))
-        state_encoded = json.dumps(self, indent=None, cls=StateEncoder)
         with open(os.path.join(self.tree.root, state_file), 'w') as f:
             f.write(state_encoded)
             f.close()
-        for target in self.targets:
-            target.save_state(state_encoded)
 
     @staticmethod
     def init(source_root: str):
@@ -130,7 +123,6 @@ class State:
                 return state
         else:
             state: State = State(Tree(source_root, []), [])
-            state.save()
             return state
 
     @staticmethod
@@ -140,12 +132,3 @@ class State:
             targets = list(map(BackupTarget.from_json, json_dct['targets']))
             return State(tree, targets, json_dct['timestamp'])
         return json_dct
-
-
-class StateEncoder(JSONEncoder):
-    def default(self, obj):
-        if isinstance(obj, State):
-            return {'@type': obj.__class__.__name__, **obj.__dict__}
-        if isinstance(obj, TreeNode) or isinstance(obj, BackupTarget) or isinstance(obj, Tree):
-            return obj.__dict__
-        return json.JSONEncoder.default(self, obj)

@@ -11,8 +11,9 @@ class BackupTarget(Tree):
         super().__init__(root, nodes)
         self.name: str = name
         self.size: int = size
-        # self.used_size = self.get_dir("").size
-        self.used_size: int = sum(node.size for node in nodes)
+        self.used_size: int = 0
+        if nodes:
+            self.used_size = self.get_dir("").size
 
     def _remove(self, node: TreeNode):
         del self._nodes[node.path]

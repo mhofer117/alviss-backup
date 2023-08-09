@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="setup development environment" type="PythonConfigurationType" factoryName="Python">
-    <module name="rclone-incremental-spanning-backup" />
+    <module name="alviss-backup" />
     <option name="INTERPRETER_OPTIONS" value="" />
     <option name="PARENT_ENVS" value="true" />
     <envs>
@@ -9,7 +9,7 @@
     <option name="SDK_HOME" value="" />
     <option name="SDK_NAME" value="Python 3.8 (venv-py38)" />
     <option name="WORKING_DIRECTORY" value="C:\local\projects\github\rclone-incremental-spanning-backup" />
-    <option name="IS_MODULE_SDK" value="false" />
+    <option name="IS_MODULE_SDK" value="true" />
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
     <EXTENSION ID="PythonCoverageRunConfigurationExtension" runner="coverage.py" />

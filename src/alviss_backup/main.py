@@ -6,11 +6,13 @@ from shutil import disk_usage
 from typing import List, Optional
 
 import typer
+import difflib
+from pprint import pprint
 from typing_extensions import Annotated
 from enum import Enum
 
 import alviss_backup.backup
-from alviss_backup.state import State, BackupTarget, BackupState
+from alviss_backup.state import State, BackupTarget, BackupState, to_json, save_state
 from alviss_backup.util import format_size
 
 app = typer.Typer(no_args_is_help=True)
@@ -34,7 +36,9 @@ logging.basicConfig(format='%(asctime)s %(levelname)s %(message)s', level=loggin
 def init_state(root: Path) -> State:
     if not root:
         raise Exception("No root path specified")
-    return State.init(f'{root.absolute()}')
+    state = State.init(f'{root.absolute()}')
+    save_state(state)
+    return state
 
 
 @app.command()
@@ -60,6 +64,7 @@ def refresh(
 ):
     state = init_state(root)
     state.refresh(excludes)
+    save_state(state)
     state.status()
 
 
@@ -102,6 +107,7 @@ def backup(
     if not state.targets:
         raise Exception("No targets configured for {}".format(state.tree.root))
     state.refresh(excludes)
+    save_state(state)
     if archive:
         alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
     else:
@@ -129,7 +135,7 @@ def backup(
             bundles = bundles.all()
     alviss_backup.backup.backup_bundles(state.targets, bundles, state.tree, dry_run)
     alviss_backup.backup.sync_directory_times(state.targets, state.tree, dry_run)
-    state.save()
+    save_state(state)
     state.status()
 
 
@@ -175,7 +181,7 @@ def add_targets(
     if added == 0:
         print(f'no targets added')
         return
-    state.save()
+    save_state(state)
     print(f'added {added} targets')
 
 
