@@ -58,7 +58,7 @@ class State:
                     # also mark original node as backed up
                     current_item.state = BackupState.BACKED_UP
                 elif node.path.startswith(archive_directory):
-                    node.state = BackupState.IGNORE
+                    node.state = BackupState.ARCHIVED
                 else:
                     node.state = BackupState.OBSOLETE
 

@@ -35,7 +35,6 @@ def init_state(root: Path) -> State:
     if not root:
         raise Exception("No root path specified")
     state = State.init(f'{root.absolute()}')
-    save_state(state)
     return state
 
 
