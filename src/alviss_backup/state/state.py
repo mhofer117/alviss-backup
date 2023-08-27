@@ -11,6 +11,8 @@ from alviss_backup.util import format_size
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
 
+log = logging.getLogger("rich")
+
 
 class State:
     def __init__(self, tree: Tree, targets: List[BackupTarget], timestamp: Optional[str] = None):
@@ -23,7 +25,7 @@ class State:
     def check_available(self) -> bool:
         for magic_file in self.magic_files:
             if not os.path.exists(os.path.join(self.tree.root, magic_file)):
-                logging.error(f'source is offline. magic file "{magic_file}" not found in {self.tree.root}')
+                log.error(f'source is offline. magic file "{magic_file}" not found in {self.tree.root}')
                 exit(1)
         return True
 
@@ -43,7 +45,7 @@ class State:
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         for file in self.tree.all_files():
             if any(pattern.search(file.path) for pattern in exclude_patterns):
-                logging.debug(f"ignoring source file {file.path}")
+                log.debug(f"ignoring source file {file.path}")
                 file.state = BackupState.IGNORE
             else:
                 file.state = BackupState.NOT_BACKED_UP
@@ -51,7 +53,7 @@ class State:
             for node in target.all_files():
                 current_item: FileNode = self.tree.get_file(node.path)
                 if any(pattern.search(node.path) for pattern in exclude_patterns):
-                    logging.debug(f"ignoring target file {node.path}")
+                    log.debug(f"ignoring target file {node.path}")
                     node.state = BackupState.IGNORE
                 elif current_item and node.equals(current_item):
                     node.state = BackupState.BACKED_UP
@@ -65,16 +67,16 @@ class State:
     def status(self):
         self.check_available()
         if not self.timestamp:
-            logging.error(f'alviss backup not yet initialized at {self.tree.root}')
+            log.error(f'alviss backup not yet initialized at {self.tree.root}')
             return
-        logging.info("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
+        log.info("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
         total_target_size = sum(t.size for t in self.targets)
-        logging.info("Total target size: {}".format(format_size(total_target_size)))
+        log.info("Total target size: {}".format(format_size(total_target_size)))
         all_files = list(filter(lambda file: file.state != BackupState.IGNORE, self.tree.all_files()))
         all_files_size = sum(f.size for f in all_files)
         backed_up = list(filter(lambda node: node.state == BackupState.BACKED_UP, all_files))
         backed_up_size = sum(f.size for f in backed_up)
-        logging.info(
+        log.info(
             "Total backed up: {}/{}, {}/{}"
             .format(len(backed_up), len(all_files), format_size(backed_up_size), format_size(all_files_size))
         )
@@ -82,24 +84,24 @@ class State:
             status = "AVAILABLE"
             if not target.is_available():
                 status = "OFFLINE"
-            logging.info(
+            log.info(
                 "{} ({}), size: {}, available {}"
                 .format(target.name, status, format_size(target.size), format_size(target.size - target.used_size))
             )
             backed_up = target.get_backed_up()
             backed_up_size = sum(c.size for c in backed_up)
-            logging.info(" -> {:n} backed up, size: {}".format(len(backed_up), format_size(backed_up_size)))
+            log.info(" -> {:n} backed up, size: {}".format(len(backed_up), format_size(backed_up_size)))
             archived = target.get_archived()
             archived_size = sum(c.size for c in archived)
-            logging.info(" -> {:n} archived, size: {}".format(len(archived), format_size(archived_size)))
+            log.info(" -> {:n} archived, size: {}".format(len(archived), format_size(archived_size)))
             obsolete = target.get_obsolete()
             obsolete_size = sum(c.size for c in obsolete)
-            # logging.debug(json.dumps(obsolete, indent=4, cls=StateEncoder))
-            logging.info(" -> {:n} obsolete, size: {}".format(len(obsolete), format_size(obsolete_size)))
+            # log.debug(json.dumps(obsolete, indent=4, cls=StateEncoder))
+            log.info(" -> {:n} obsolete, size: {}".format(len(obsolete), format_size(obsolete_size)))
             ignored = target.get_ignored()
             ignored_size = sum(c.size for c in ignored)
-            # logging.debug(json.dumps(ignored, indent=4, cls=StateEncoder))
-            logging.info(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
+            # log.debug(json.dumps(ignored, indent=4, cls=StateEncoder))
+            log.info(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
 
     def size(self):
         return self.tree.get_dir("").size

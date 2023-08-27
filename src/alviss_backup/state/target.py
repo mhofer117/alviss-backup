@@ -5,6 +5,8 @@ from typing import List
 from alviss_backup.constants import target_state_file
 from .tree import Tree, TreeNode, FileNode, BackupState, DirNode
 
+log = logging.getLogger("rich")
+
 
 class BackupTarget(Tree):
     def __init__(self, name: str, root: str, size: int, nodes: List[TreeNode]):
@@ -27,7 +29,7 @@ class BackupTarget(Tree):
 
     def refresh(self):
         if not self.is_available():
-            logging.info(f'target is offline: {self.name} at {self.root}')
+            log.info(f'target is offline: {self.name} at {self.root}')
             return
         super().refresh()
         self.used_size = self.get_dir("").size

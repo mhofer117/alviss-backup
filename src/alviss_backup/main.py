@@ -1,16 +1,15 @@
-import logging
 import os.path
 import sys
+from enum import Enum
 from pathlib import Path
 from shutil import disk_usage
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import typer
 from typing_extensions import Annotated
-from enum import Enum
 
 import alviss_backup.backup
-from alviss_backup.state import State, BackupTarget, BackupState, to_json, save_state
+from alviss_backup.state import State, BackupTarget, BackupState, save_state
 from alviss_backup.util import format_size
 
 app = typer.Typer(no_args_is_help=True)
@@ -19,16 +18,6 @@ app = typer.Typer(no_args_is_help=True)
 class BundleSort(str, Enum):
     sorted_by_age_asc = "sorted_by_age_asc"
     sorted_by_age_desc = "sorted_by_age_desc"
-
-
-# log lower levels to stdout
-stdout_handler = logging.StreamHandler(stream=sys.stdout)
-stdout_handler.addFilter(lambda rec: rec.levelno <= logging.INFO)
-# log higher levels to stderr (red)
-stderr_handler = logging.StreamHandler(stream=sys.stderr)
-stderr_handler.addFilter(lambda rec: rec.levelno > logging.INFO)
-logging.basicConfig(format='%(asctime)s %(levelname)s %(message)s', level=logging.DEBUG,
-                    handlers=[stdout_handler, stderr_handler])
 
 
 def init_state(root: Path) -> State:
@@ -112,6 +101,7 @@ def backup(
     alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
     alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
     bundles: List[alviss_backup.backup.BackupBundle]
+    # create bundles
     if bundle_depth is None:
         not_backed_up = list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, state.tree.all_files()))
         bundles = list(map(
@@ -119,7 +109,6 @@ def backup(
             not_backed_up
         ))
     else:
-        # create bundles
         bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree, bundle_depth)
         if bundle_sort is not None:
             bundles = bundles.sorted_by_age_asc()
@@ -130,7 +119,8 @@ def backup(
         else:
             print('not sorting bundles!')
             bundles = bundles.all()
-    alviss_backup.backup.backup_bundles(state.targets, bundles, state.tree, dry_run)
+    files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = alviss_backup.backup.plan_bundles(state.targets, bundles)
+    alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)
     alviss_backup.backup.sync_directory_times(state.targets, state.tree, dry_run)
     save_state(state)
     state.status()

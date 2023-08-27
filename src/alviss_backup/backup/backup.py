@@ -5,11 +5,20 @@ import shutil
 import stat
 from copy import copy
 from datetime import date
-from typing import List, Optional
+from typing import Callable, List, Optional, Tuple
 
+from rich.console import Group as ConsoleGroup
+from rich.live import Live
+from rich.progress import Progress, SpinnerColumn, MofNCompleteColumn, \
+    TextColumn, BarColumn, DownloadColumn, \
+    TaskProgressColumn, TransferSpeedColumn, TimeRemainingColumn, \
+    TimeElapsedColumn
+
+import alviss_backup.logging
 from alviss_backup.constants import archive_directory
-from alviss_backup.state import Tree, BackupState, BackupTarget
-from .bundle import BackupBundle
+from alviss_backup.state import Tree, BackupState, BackupTarget, FileNode
+
+log = logging.getLogger("rich")
 
 
 def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run: bool):
@@ -20,7 +29,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
         for file in target.get_obsolete():
             if any(pattern.search(file.path) for pattern in exclude_patterns):
                 path = os.path.join(target.root, file.path)
-                logging.debug(f'removing file (excluded from archiving) "{file.path}" in {target.name}')
+                log.debug(f'removing file (excluded from archiving) "{file.path}" in {target.name}')
                 if not dry_run:
                     os.remove(path)
                 target.remove_node(file)
@@ -28,7 +37,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
             archive_path = os.path.join(archive_directory, date.today().strftime("%Y-%m-%d"))
             src = os.path.join(target.root, file.path)
             dst = os.path.join(target.root, archive_path, file.path)
-            logging.debug(f'archiving {file.path} in {target.name}')
+            log.debug(f'archiving {file.path} in {target.name}')
             if not dry_run:
                 if os.path.isdir(dst):
                     shutil.rmtree(dst)
@@ -78,7 +87,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
 
 
 def _move_archive_into(from_archive, to_archive, target: BackupTarget, dry_run: bool):
-    logging.debug(f'moving archive {from_archive} to {to_archive} in {target.name}')
+    log.debug(f'moving archive {from_archive} to {to_archive} in {target.name}')
     old_archive = target.get_dir(from_archive)
     for file in target.all_files_below([old_archive]):
         file_relative_path = os.path.relpath(file.path, from_archive)
@@ -99,7 +108,7 @@ def clean_old_files(targets: List[BackupTarget]):
             continue
         for file in target.get_obsolete():
             path = os.path.join(target.root, file.path)
-            logging.debug(f'removing file "{file.path}" in {target.name}')
+            log.debug(f'removing file "{file.path}" in {target.name}')
             if not dry_run:
                 os.remove(path)
             target.remove_node(file)
@@ -112,7 +121,7 @@ def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool):
         for node in sorted(target.all_dirs(), key=lambda d: d.depth, reverse=True):
             if len(node.children) > 0:
                 continue
-            logging.debug(f'removing {node.path} in {target.name}')
+            log.debug(f'removing {node.path} in {target.name}')
             if not dry_run:
                 os.rmdir(os.path.join(target.root, node.path))
             target.remove_node(node)
@@ -127,10 +136,10 @@ def sync_permissions(targets: List[BackupTarget], source_tree: Tree, dry_run: bo
                 continue
             source = source_tree.get(node.path)
             if not source:
-                logging.warning(f"source not found in tree: {node.path}")
+                log.warning(f"source not found in tree: {node.path}")
                 continue
             if not node.permissions_equal(source):
-                logging.debug(f'updating permissions of {node.path} in {target.name}')
+                log.debug(f'updating permissions of {node.path} in {target.name}')
                 dst = os.path.join(target.root, node.path)
                 if not dry_run:
                     set_permissions(dst, source.mode, source.uid, source.gid)
@@ -145,39 +154,59 @@ def sync_directory_times(targets: List[BackupTarget], source_tree: Tree, dry_run
                 continue
             source = source_tree.get(node.path)
             if not source:
-                logging.warning(f"source not found in tree: {node.path}")
+                log.warning(f"source not found in tree: {node.path}")
                 continue
             if node.mtime != source.mtime:
-                logging.debug(f'updating mtime of {node.path} in {target.name}')
+                log.debug(f'updating mtime of {node.path} in {target.name}')
                 dst = os.path.join(target.root, node.path)
                 if not dry_run:
                     os.utime(dst, (source.mtime, source.mtime))
 
 
-def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], source_tree: Tree, dry_run: bool):
-    for target in targets:
-        if not target.is_available():
-            continue
-        for bundle in bundles.copy():  # bundles list must be copied, so we can remove elements during iteration
-            bundle_files = bundle.get_files_for_backup()
-            if not bundle_files:
-                bundles.remove(bundle)
+def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_tree: Tree, dry_run: bool):
+    task_progress = Progress(
+        SpinnerColumn(),
+        TextColumn("Processing targets"),
+        MofNCompleteColumn(),
+        TimeElapsedColumn(),
+        expand=False
+    )
+    target_progress = Progress(
+        SpinnerColumn(),
+        TextColumn("{task.description} Processing {task.fields[suffix]}"),
+        TextColumn(
+            "{task.fields[current]:{task.fields[count_len]}d}/{task.fields[count]}",
+            style="progress.download",
+        ),  # custom MofNCompleteColumn
+        BarColumn(),
+        TaskProgressColumn(),
+        TimeRemainingColumn(),
+        DownloadColumn(binary_units=True),
+        TransferSpeedColumn(),
+        TimeElapsedColumn(),
+        expand=True
+    )
+    with Live(ConsoleGroup(task_progress, target_progress, fit=True), console=alviss_backup.logging.stdout):
+        targets_task = task_progress.add_task(
+            "", total=len(files_for_targets), visible=len(files_for_targets) > 1
+        )
+        for target, files in files_for_targets:
+            if not target.is_available():
+                task_progress.update(targets_task, advance=1)
                 continue
-            bundle_size = sum(file.size for file in bundle_files)
-            if bundle_size > (target.size - target.used_size):
-                if not any(bundle_size <= (t.size - t.used_size) for t in targets):
-                    if len(bundle.nodes) > 1:
-                        logging.error(
-                            f'Bundle is too big to fit any target: {bundle.common_path}, '
-                            f'consider removing --bundle-depth option or add more/bigger targets'
-                        )
-                    bundles.remove(bundle)
-                continue
-            logging.debug(f'backing up {bundle.common_path} to {target.name}')
-            for file in bundle_files:
+            current = 0
+            files_size = sum(file.size for file in files)
+            files_task = target_progress.add_task(
+                f"{target.name}:",
+                total=files_size, suffix='', current=current, count=len(files), count_len=len(str(len(files)))
+            )
+            for file in files:
+                target_progress.update(files_task, suffix=file.path, current=current)
+                current += 1
+                log.debug(f'backing up {file.path} to {target.name}')
                 original = source_tree.get_file(file.path)
                 if not original:
-                    logging.warning(f"source file not found in tree: {file.path}")
+                    log.warning(f"source file not found in tree: {file.path}")
                     continue
                 src = os.path.join(source_tree.root, file.path)
                 dst = os.path.join(target.root, file.path)
@@ -185,16 +214,19 @@ def backup_bundles(targets: List[BackupTarget], bundles: List[BackupBundle], sou
                 create_path_for_file(target, file.path, source_tree, dry_run)
                 if not dry_run:
                     # copy file
-                    copy_file(src, dst)
+                    copy_file(src, dst, progress=lambda chunk: target_progress.update(files_task, advance=chunk))
                     # copy timestamps
                     os.utime(dst, (file.mtime, file.mtime))  # should be (atime, mtime), but I don't care about atime
                     # copy permissions
                     set_permissions(dst, file.mode, file.uid, file.gid)
+                else:
+                    target_progress.update(files_task, advance=file.size)
                 # update states and add to target
                 original.state = BackupState.BACKED_UP
                 file.state = BackupState.BACKED_UP
                 target.add_node(copy(file))
-            bundles.remove(bundle)
+            target_progress.update(files_task, suffix="done", current=current)
+            task_progress.update(targets_task, advance=1)
 
 
 def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree, dry_run: bool):
@@ -220,18 +252,23 @@ def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree
             target.add_node(node)
 
 
-def copy_file(src: str, dst: str):
+def copy_file(src: str, dst: str, *, buffer: int = 4096, progress: Callable[[int], None] = None):
     if not os.path.isfile(src) and not os.path.islink(src):
-        logging.warning(f'not a file or symlink, skipping: {src}')
+        log.warning(f'not a file or symlink, skipping: {src}')
         return
     if os.path.isdir(dst):
         if len(os.listdir(dst)) == 0:
             os.rmdir(dst)
         else:
-            logging.warning(f'dst is a directory with content, cannot copy file to: {dst}')
+            log.warning(f'dst is a directory with content, cannot copy file to: {dst}')
             return
     # copy content
-    shutil.copyfile(src, dst, follow_symlinks=False)
+    # shutil.copyfile(src, dst, follow_symlinks=False)
+    with open(src, 'rb') as fin, open(dst, 'wb') as fout:
+        while chunk := fin.read(buffer):
+            fout.write(chunk)
+            if progress:
+                progress(len(chunk))
 
 
 def set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int]):

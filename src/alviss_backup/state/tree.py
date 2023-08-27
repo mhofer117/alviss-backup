@@ -4,6 +4,8 @@ import stat
 from enum import Enum
 from typing import List, Optional
 
+log = logging.getLogger("rich")
+
 
 class BackupState(str, Enum):
     IGNORE = 'IGNORE'
@@ -109,7 +111,7 @@ class Tree:
             if isinstance(node, TreeNode):
                 nodes.append(node)
             else:
-                logging.error(f"Invalid node in tree: {node}")
+                log.error(f"Invalid node in tree: {node}")
         return nodes
 
     def all_dirs(self) -> List[DirNode]:

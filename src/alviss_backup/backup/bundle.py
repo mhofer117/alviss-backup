@@ -1,6 +1,11 @@
-from typing import List
+import logging
+from typing import List, Tuple
 
-from alviss_backup.state import BackupState, Tree, TreeNode, FileNode, DirNode
+from alviss_backup.state import BackupTarget, BackupState, Tree, TreeNode, \
+    FileNode, DirNode
+from alviss_backup.util import format_size
+
+log = logging.getLogger("rich")
 
 
 class BackupBundle:
@@ -64,3 +69,30 @@ class BackupBundles(dict):
                     if not_backed_up:
                         bundles.append(BackupBundle(node.path, tree.all_files_below([node])))
         return bundles
+
+
+def plan_bundles(targets: List[BackupTarget], bundles: List[BackupBundle]) -> List[Tuple[BackupTarget, List[FileNode]]]:
+    files_for_targets: List[(BackupTarget, List[FileNode])] = []
+    for target in targets:
+        if not target.is_available():
+            continue
+        target_files: List[FileNode] = []
+        planned_size = 0
+        for bundle in bundles.copy():  # bundles list must be copied, so we can remove elements during iteration
+            bundle_files = bundle.get_files_for_backup()
+            bundle_size = sum(file.size for file in bundle_files)
+            if bundle_size > (target.size - target.used_size - planned_size):
+                continue
+            planned_size += bundle_size
+            target_files.extend(bundle_files)
+            bundles.remove(bundle)
+        if len(target_files) > 0:
+            files_for_targets.append((target, target_files))
+    if len(bundles):
+        remaining_files = [item for bundle in bundles for item in bundle.get_files_for_backup()]
+        remaining_size = sum(file.size for file in remaining_files)
+        log.warning(
+            f'Not enough target disk space, missing {format_size(remaining_size)} for {len(remaining_files)} files, '
+            f'add new targets!'
+        )
+    return files_for_targets
