@@ -32,7 +32,20 @@ class BackupTarget(Tree):
             log.info(f'target is offline: {self.name} at {self.root}')
             return
         log.info(f'loading file tree from target {self.name} at {self.root}')
-        super().refresh()
+        new_nodes: List[TreeNode] = Tree._build(self.root)
+        for old_node in self.all():
+            if not any(new_node.path == old_node.path for new_node in new_nodes):
+                self._remove(old_node)
+        for new_node in new_nodes:
+            existing = self.get(new_node.path)
+            if isinstance(existing, FileNode) and isinstance(new_node, FileNode):
+                # preserve state and removed_at for existing file nodes
+                # do not check equality here, it is checked separately in state.update_states
+                new_node.state = existing.state
+                new_node.removed_at = existing.removed_at
+            if existing:
+                self._remove(existing)
+            self._add(new_node)
         self.used_size = self.get_dir("").size
 
     def add_node(self, node: TreeNode):

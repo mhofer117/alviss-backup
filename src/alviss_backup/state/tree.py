@@ -74,7 +74,7 @@ class DirNode(TreeNode):
 
     def equals(self, other: object):
         return isinstance(other, DirNode) and \
-            self.path == other.path
+            self.path == other.path and self.children == other.children
 
 
 class FileNode(TreeNode):
