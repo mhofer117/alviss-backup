@@ -3,6 +3,8 @@ import os
 import re
 import shutil
 import stat
+import sys
+import time
 from copy import copy
 from datetime import date
 from typing import Callable, List, Optional, Tuple
@@ -265,11 +267,16 @@ def copy_file(src: str, dst: str, *, buffer: int = 4096, progress: Callable[[int
             return False
     # copy content
     # shutil.copyfile(src, dst, follow_symlinks=False)
-    with open(src, 'rb') as fin, open(dst, 'wb') as fout:
-        while chunk := fin.read(buffer):
-            fout.write(chunk)
-            if progress:
-                progress(len(chunk))
+    try:
+        with open(src, 'rb') as fin, open(dst, 'wb') as fout:
+            while chunk := fin.read(buffer):
+                fout.write(chunk)
+                if progress:
+                    progress(len(chunk))
+    except KeyboardInterrupt:
+        log.error(f'copy interrupted, removing incomplete file {dst}')
+        os.remove(dst)
+        sys.exit(130)
     return True
 
 
