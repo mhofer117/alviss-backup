@@ -40,7 +40,6 @@ class State:
     def update_states(self, excludes: Optional[List[str]]):
         if not excludes:
             excludes = []
-        excludes.append(f'^{re.escape(state_file)}$')
         excludes.append(f'^{re.escape(target_state_file)}$')
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         for file in self.tree.all_files():

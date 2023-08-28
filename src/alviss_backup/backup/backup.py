@@ -212,19 +212,20 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
                 dst = os.path.join(target.root, file.path)
                 # create required directories and fill affected_dirs
                 create_path_for_file(target, file.path, source_tree, dry_run)
+                progress: Callable[[int], None] = lambda chunk: target_progress.update(files_task, advance=chunk)
                 if not dry_run:
                     # copy file
-                    copy_file(src, dst, progress=lambda chunk: target_progress.update(files_task, advance=chunk))
-                    # copy timestamps
-                    os.utime(dst, (file.mtime, file.mtime))  # should be (atime, mtime), but I don't care about atime
-                    # copy permissions
-                    set_permissions(dst, file.mode, file.uid, file.gid)
+                    if copy_file(src, dst, progress=progress):
+                        # copy timestamps
+                        os.utime(dst, (file.mtime, file.mtime))  # should be (atime, mtime), but I don't care about atime
+                        # copy permissions
+                        set_permissions(dst, file.mode, file.uid, file.gid)
+                        # update states and add to target
+                        original.state = BackupState.BACKED_UP
+                        file.state = BackupState.BACKED_UP
+                        target.add_node(copy(file))
                 else:
-                    target_progress.update(files_task, advance=file.size)
-                # update states and add to target
-                original.state = BackupState.BACKED_UP
-                file.state = BackupState.BACKED_UP
-                target.add_node(copy(file))
+                    progress(file.size)
             target_progress.update(files_task, suffix="done", current=current)
             task_progress.update(targets_task, advance=1)
 
@@ -252,16 +253,16 @@ def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree
             target.add_node(node)
 
 
-def copy_file(src: str, dst: str, *, buffer: int = 4096, progress: Callable[[int], None] = None):
+def copy_file(src: str, dst: str, *, buffer: int = 4096, progress: Callable[[int], None] = None) -> bool:
     if not os.path.isfile(src) and not os.path.islink(src):
         log.warning(f'not a file or symlink, skipping: {src}')
-        return
+        return False
     if os.path.isdir(dst):
         if len(os.listdir(dst)) == 0:
             os.rmdir(dst)
         else:
             log.warning(f'dst is a directory with content, cannot copy file to: {dst}')
-            return
+            return False
     # copy content
     # shutil.copyfile(src, dst, follow_symlinks=False)
     with open(src, 'rb') as fin, open(dst, 'wb') as fout:
@@ -269,6 +270,7 @@ def copy_file(src: str, dst: str, *, buffer: int = 4096, progress: Callable[[int
             fout.write(chunk)
             if progress:
                 progress(len(chunk))
+    return True
 
 
 def set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int]):
