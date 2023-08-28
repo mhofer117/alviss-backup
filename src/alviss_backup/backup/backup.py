@@ -216,8 +216,8 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
                 create_path_for_file(target, file.path, source_tree, dry_run)
                 progress: Callable[[int], None] = lambda chunk: target_progress.update(files_task, advance=chunk)
                 if not dry_run:
-                    # copy file
-                    if copy_file(src, dst, progress=progress):
+                    # copy file, use 512 bytes up to 10MiB buffer size, depending on file size
+                    if copy_file(src, dst, buffer_size=max(512, min(file.size, 10485760)), progress=progress):
                         # copy timestamps
                         os.utime(dst, (file.mtime, file.mtime))  # should be (atime, mtime), but I don't care about atime
                         # copy permissions
@@ -255,7 +255,7 @@ def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree
             target.add_node(node)
 
 
-def copy_file(src: str, dst: str, *, buffer: int = 4096, progress: Callable[[int], None] = None) -> bool:
+def copy_file(src: str, dst: str, *, buffer_size: int = 4096, progress: Callable[[int], None] = None) -> bool:
     if not os.path.isfile(src) and not os.path.islink(src):
         log.warning(f'not a file or symlink, skipping: {src}')
         return False
@@ -269,7 +269,7 @@ def copy_file(src: str, dst: str, *, buffer: int = 4096, progress: Callable[[int
     # shutil.copyfile(src, dst, follow_symlinks=False)
     try:
         with open(src, 'rb') as fin, open(dst, 'wb') as fout:
-            while chunk := fin.read(buffer):
+            while chunk := fin.read(buffer_size):
                 fout.write(chunk)
                 if progress:
                     progress(len(chunk))
