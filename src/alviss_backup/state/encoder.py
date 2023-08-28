@@ -1,20 +1,36 @@
 import json
+import logging
+import os
 from json import JSONEncoder
+from pathlib import Path
 
+from alviss_backup.constants import target_state_file
 from .state import State
 from .target import BackupTarget
 from .tree import Tree, TreeNode
+
+log = logging.getLogger("rich")
 
 
 def to_json(obj) -> str:
     return json.dumps(obj, indent=4, cls=StateEncoder)
 
 
-def save_state(state: State):
+def save_state(state: State, state_file_path: Path):
     state_encoded = json.dumps(state, indent=None, cls=StateEncoder)
-    state.save_state(state_encoded)
+    state_file = f'{state_file_path.absolute()}'
+    log.info(f'saving state file {state_file}')
+    with open(state_file, 'w') as f:
+        f.write(state_encoded)
+        f.close()
     for target in state.targets:
-        target.save_state(state_encoded)
+        if not target.is_available():
+            continue
+        state_file = os.path.join(target.root, target_state_file)
+        log.info(f'saving target state file {state_file}')
+        with open(state_file, 'w') as f:
+            f.write(state_encoded)
+            f.close()
 
 
 class StateEncoder(JSONEncoder):

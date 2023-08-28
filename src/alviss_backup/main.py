@@ -14,56 +14,55 @@ from alviss_backup.util import format_size
 
 app = typer.Typer(no_args_is_help=True)
 
+option_state_file = Annotated[Path, typer.Argument(
+    exists=False, file_okay=True, dir_okay=False, writable=True, readable=True, resolve_path=True
+)]
+option_root = Annotated[Path, typer.Option(
+    exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+)]
+option_excludes = Annotated[Optional[List[str]], typer.Option(
+    "--exclude",
+    show_default=False,
+    help='Regex exclusions from backup. Matches will be ignored during backup!'
+)]
+
 
 class BundleSort(str, Enum):
     sorted_by_age_asc = "sorted_by_age_asc"
     sorted_by_age_desc = "sorted_by_age_desc"
 
 
-def init_state(root: Path) -> State:
-    if not root:
-        raise Exception("No root path specified")
-    state = State.init(f'{root.absolute()}')
+def init_state(state_file: Path, root: Optional[Path] = None) -> State:
+    if not state_file:
+        raise Exception("No state file specified")
+    state = State.init(state_file, root)
     return state
 
 
 @app.command()
 def status(
-    root: Annotated[Path, typer.Argument(
-        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
-    )],
+    state_file: option_state_file,
 ):
-    state = init_state(root)
+    state = init_state(state_file)
     state.status()
 
 
 @app.command()
 def refresh(
-    root: Annotated[Path, typer.Argument(
-        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
-    )],
-    excludes: Annotated[Optional[List[str]], typer.Option(
-        "--exclude",
-        show_default=False,
-        help='Regex exclusions from backup. Matches will be ignored during backup!'
-    )] = None,
+    state_file: option_state_file,
+    excludes: option_excludes = None,
 ):
-    state = init_state(root)
+    state = init_state(state_file)
     state.refresh(excludes)
-    save_state(state)
+    save_state(state, state_file)
     state.status()
 
 
 @app.command()
 def backup(
-    root: Annotated[Path, typer.Argument(
-        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
-    )],
-    excludes: Annotated[Optional[List[str]], typer.Option(
-        "--exclude",
-        show_default=False,
-        help='Regex exclusions from backup. Matches will be ignored during backup!'
-    )] = None,
+    state_file: option_state_file,
+    root: option_root = None,
+    excludes: option_excludes = None,
     magic_files: Annotated[Optional[List[str]], typer.Option(
         "--magic-file",
         show_default=False,
@@ -87,13 +86,13 @@ def backup(
     )] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
 ):
-    state = init_state(root)
+    state = init_state(state_file, root)
     if magic_files:
         state.magic_files = magic_files
     if not state.targets:
         raise Exception("No targets configured for {}".format(state.tree.root))
     state.refresh(excludes)
-    save_state(state)
+    save_state(state, state_file)
     if archive:
         alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
     else:
@@ -122,17 +121,16 @@ def backup(
     files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = alviss_backup.backup.plan_bundles(state.targets, bundles)
     alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)
     alviss_backup.backup.sync_directory_times(state.targets, state.tree, dry_run)
-    save_state(state)
+    save_state(state, state_file)
     state.status()
 
 
 @app.command()
 def add_targets(
-    root: Annotated[Path, typer.Argument(
-        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
-    )],
+    state_file: option_state_file,
+    root: option_root = None,
 ):
-    state = init_state(root)
+    state = init_state(state_file, root)
     added = 0
     while True:
         print('Enter target name, leave empty to finish:')
@@ -168,7 +166,7 @@ def add_targets(
     if added == 0:
         print(f'no targets added')
         return
-    save_state(state)
+    save_state(state, state_file)
     print(f'added {added} targets')
 
 

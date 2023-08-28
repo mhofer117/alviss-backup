@@ -3,10 +3,12 @@ import logging
 import os
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import List, Optional
 
-from alviss_backup.constants import archive_directory, state_file, \
-    target_state_file
+import typer
+
+from alviss_backup.constants import archive_directory, target_state_file
 from alviss_backup.util import format_size
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
@@ -32,8 +34,10 @@ class State:
     def refresh(self, excludes: Optional[List[str]]):
         self.check_available()
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
+        log.info(f'loading file tree from source {self.tree.root}')
         self.tree.refresh()
         for target in self.targets:
+            log.info(f'loading file tree from target {target.root}')
             target.refresh()
         self.update_states(excludes)
 
@@ -105,25 +109,29 @@ class State:
     def size(self):
         return self.tree.get_dir("").size
 
-    # encoded state needs to be passed as parameter, otherwise we face circular dependencies
-    def save_state(self, state_encoded: str):
-        if not os.path.isdir(self.tree.root):
-            raise Exception("Invalid source path {}".format(self.tree.root))
-        with open(os.path.join(self.tree.root, state_file), 'w') as f:
-            f.write(state_encoded)
-            f.close()
-
     @staticmethod
-    def init(source_root: str):
-        state_file_path = os.path.join(source_root, state_file)
-        if os.path.isfile(state_file_path):
-            with open(state_file_path) as f:
+    def init(state_file_path: Path, source_root_path: Optional[Path] = None):
+        state_file = f'{state_file_path.absolute()}'
+        if os.path.isfile(state_file):
+            log.info(f'loading state file {state_file}')
+            with open(state_file) as f:
                 state: State = json.load(f, object_hook=State.from_json)
-                # update source root in case the mountpoint has changed
-                state.tree.root = source_root
+                if source_root_path:
+                    root = f'{source_root_path.absolute()}'
+                    if state.tree.root != root:
+                        confirm = typer.confirm(
+                            f'Root path has changed, are you sure you want to continue? (old path: {state.tree.root})'
+                        )
+                        if not confirm:
+                            raise typer.Abort()
+                        state.tree.root = root
                 return state
         else:
-            state: State = State(Tree(source_root, []), [])
+            if not source_root_path:
+                print("Root path is missing")
+                raise typer.Abort()
+            root = f'{source_root_path.absolute()}'
+            state: State = State(Tree(root, []), [])
             return state
 
     @staticmethod

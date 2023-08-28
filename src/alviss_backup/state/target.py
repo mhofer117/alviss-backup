@@ -93,14 +93,6 @@ class BackupTarget(Tree):
     def get_ignored(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.IGNORE, self.all_files()))
 
-    # encoded state needs to be passed as parameter, otherwise we face circular dependencies
-    def save_state(self, state_encoded: str):
-        if not self.is_available():
-            return
-        with open(os.path.join(self.root, target_state_file), 'w') as f:
-            f.write(state_encoded)
-            f.close()
-
     @staticmethod
     def from_json(json_dct):
         nodes: List[TreeNode] = []
