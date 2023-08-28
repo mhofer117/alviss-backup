@@ -40,7 +40,10 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
                     os.remove(path)
                 target.remove_node(file)
                 continue
-            archive_path = os.path.join(archive_directory, date.today().strftime("%Y-%m-%d"))
+            removed_at = date.today()
+            if file.removed_at:
+                removed_at = date.fromtimestamp(file.removed_at)
+            archive_path = os.path.join(archive_directory, removed_at.strftime("%Y-%m-%d"))
             src = os.path.join(target.root, file.path)
             dst = os.path.join(target.root, archive_path, file.path)
             log.debug(f'archiving {file.path} in {target.name}')
