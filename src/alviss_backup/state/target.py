@@ -31,6 +31,7 @@ class BackupTarget(Tree):
         if not self.is_available():
             log.info(f'target is offline: {self.name} at {self.root}')
             return
+        log.info(f'loading file tree from target {self.name} at {self.root}')
         super().refresh()
         self.used_size = self.get_dir("").size
 

@@ -37,7 +37,6 @@ class State:
         log.info(f'loading file tree from source {self.tree.root}')
         self.tree.refresh()
         for target in self.targets:
-            log.info(f'loading file tree from target {target.root}')
             target.refresh()
         self.update_states(excludes)
 
