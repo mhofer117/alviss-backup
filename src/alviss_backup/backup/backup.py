@@ -28,7 +28,11 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
     for target in targets:
         if not target.is_available():
             continue
-        for file in target.get_obsolete():
+        obsolete_files = target.get_obsolete()
+        if not obsolete_files:
+            continue
+        log.info(f'archiving old files in {target.name}')
+        for file in obsolete_files:
             if any(pattern.search(file.path) for pattern in exclude_patterns):
                 path = os.path.join(target.root, file.path)
                 log.debug(f'removing file (excluded from archiving) "{file.path}" in {target.name}')
@@ -108,6 +112,10 @@ def clean_old_files(targets: List[BackupTarget]):
     for target in targets:
         if not target.is_available():
             continue
+        obsolete_files = target.get_obsolete()
+        if not obsolete_files:
+            continue
+        log.info(f'removing old files in {target.name}')
         for file in target.get_obsolete():
             path = os.path.join(target.root, file.path)
             log.debug(f'removing file "{file.path}" in {target.name}')

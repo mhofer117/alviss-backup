@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
@@ -63,8 +64,9 @@ class State:
                     current_item.state = BackupState.BACKED_UP
                 elif node.path.startswith(archive_directory):
                     node.state = BackupState.ARCHIVED
-                else:
+                elif node.state != BackupState.OBSOLETE:
                     node.state = BackupState.OBSOLETE
+                    node.removed_at = time.time()
 
     def status(self):
         self.check_available()

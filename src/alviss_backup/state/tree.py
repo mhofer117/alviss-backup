@@ -49,7 +49,8 @@ class TreeNode:
             return DirNode(path, depth, size, mtime, mode, uid, gid, children)
         if json_dct['type'] == NodeType.FILE:
             state: str = json_dct.get('state', BackupState.NOT_BACKED_UP)
-            return FileNode(path, depth, size, mtime, mode, uid, gid, BackupState(state))
+            removed_at: float = json_dct.get('removed_at', None)
+            return FileNode(path, depth, size, mtime, mode, uid, gid, BackupState(state), removed_at)
         raise TypeError(f'JSON dictionary {json_dct} cannot be deserialized into TreeNode')
 
     def equals(self, other: object):
@@ -80,9 +81,10 @@ class FileNode(TreeNode):
     def __init__(
         self,
         path: str, depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int],
-        state: BackupState = BackupState.NOT_BACKED_UP
+        state: BackupState = BackupState.NOT_BACKED_UP, removed_at: Optional[float] = None,
     ):
         self.state = state
+        self.removed_at = removed_at
         TreeNode.__init__(self, NodeType.FILE, path, depth, size, mtime, mode, uid, gid)
 
     def equals(self, other: object):

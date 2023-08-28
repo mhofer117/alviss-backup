@@ -10,7 +10,11 @@ python3 src/alviss_backup/main.py
 ````
 
 # Planned features
+* [ ] mark files in offline targets as to_be_archived with timestamp?
+* [ ] do not store source tree in state?
 * [ ] prevent duplicate runs.
+* [ ] add -v (--verbose) and -q (--quiet) options to configure log levels (DEBUG,WARN) set INFO by default
+* [ ] truncate file copy progress
 * [x] allow specifying state file (to allow source to be mounted ro)
 * [ ] allow modification / re-calculation of target size.
       warn/make sure some space is available for the state file 
