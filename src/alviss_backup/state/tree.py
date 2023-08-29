@@ -168,6 +168,10 @@ class Tree:
                 files.append(node)
         return files
 
+    def parent(self, node: TreeNode) -> Optional[DirNode]:
+        parent = self.get_dir(os.path.dirname(node.path))
+        return parent
+
     def refresh(self):
         self._nodes: dict = {}
         self._add_all(Tree._build(self.root))

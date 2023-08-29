@@ -4,9 +4,9 @@ import re
 import shutil
 import stat
 import sys
-import time
 from copy import copy
 from datetime import date
+from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from rich.console import Group as ConsoleGroup
@@ -18,7 +18,8 @@ from rich.progress import Progress, SpinnerColumn, MofNCompleteColumn, \
 
 import alviss_backup.logging
 from alviss_backup.constants import archive_directory
-from alviss_backup.state import Tree, BackupState, BackupTarget, FileNode
+from alviss_backup.state import Tree, BackupState, BackupTarget, FileNode, \
+    DirNode
 
 log = logging.getLogger("rich")
 
@@ -50,11 +51,14 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
             if not dry_run:
                 if os.path.isdir(dst):
                     shutil.rmtree(dst)
-                else:
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                create_path_for_file(
+                    target, file.path, source_tree=target,
+                    target_archive_prefix=archive_path, dry_run=dry_run
+                )
                 shutil.move(src, dst)
-            file.state = BackupState.ARCHIVED
-            target.move_file(file, os.path.join(archive_path, file.path))
+                file.state = BackupState.ARCHIVED
+                # TODO: replace/remove existing file there (also in state)
+                target.move_file(file, os.path.join(archive_path, file.path))
 
         archive_root = os.path.join(target.root, archive_directory)
         if os.path.isdir(archive_root):
@@ -105,10 +109,13 @@ def _move_archive_into(from_archive, to_archive, target: BackupTarget, dry_run: 
         if not dry_run:
             if os.path.isdir(dst):
                 shutil.rmtree(dst)
-            else:
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
+            # TODO: replace/remove existing file there (also in state)
+            create_path_for_file(
+                target, file.path, source_tree=target,
+                target_archive_prefix=to_archive, source_archive_prefix=from_archive, dry_run=dry_run
+            )
             shutil.move(src, dst)
-        target.move_file(file, os.path.join(to_archive, file_relative_path))
+            target.move_file(file, os.path.join(to_archive, file_relative_path))
 
 
 def clean_old_files(targets: List[BackupTarget]):
@@ -158,12 +165,36 @@ def sync_permissions(targets: List[BackupTarget], source_tree: Tree, dry_run: bo
                     set_permissions(dst, source.mode, source.uid, source.gid)
 
 
-def sync_directory_times(targets: List[BackupTarget], source_tree: Tree, dry_run):
+def sync_pending_directory_times(targets: List[BackupTarget], dry_run):
+    for target in targets:
+        if not target.is_available():
+            continue
+        for dir_pending_mtime in list(set(target.dirs_pending_mtime)):  # list(set(..)) will get only unique entries
+            node = target.get(dir_pending_mtime)
+            if not node:
+                continue
+            if node.path == "":
+                # do not sync mtime of root path
+                continue
+            elif node.path.startswith(archive_directory) and node.depth < 2:
+                # do not sync mtime of archive directories itself
+                continue
+            log.debug(f'updating mtime of {node.path} in {target.name}')
+            dst = os.path.join(target.root, node.path)
+            if not dry_run:
+                os.utime(dst, (node.mtime, node.mtime))
+        target.dirs_pending_mtime = []
+
+
+def sync_directory_times_from_source(targets: List[BackupTarget], source_tree: Tree, dry_run):
     for target in targets:
         if not target.is_available():
             continue
         for node in target.all_dirs():
             if all(c.state != BackupState.BACKED_UP for c in target.all_files_below([node])):
+                continue
+            if node.path == "":
+                # do not sync mtime of root path
                 continue
             source = source_tree.get(node.path)
             if not source:
@@ -174,9 +205,11 @@ def sync_directory_times(targets: List[BackupTarget], source_tree: Tree, dry_run
                 dst = os.path.join(target.root, node.path)
                 if not dry_run:
                     os.utime(dst, (source.mtime, source.mtime))
+                if node.path in target.dirs_pending_mtime:
+                    target.dirs_pending_mtime.remove(node.path)
 
 
-def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_tree: Tree, dry_run: bool):
+def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_tree: Tree, dry_run: bool = False):
     task_progress = Progress(
         SpinnerColumn(),
         TextColumn("Processing targets"),
@@ -223,8 +256,8 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
                     continue
                 src = os.path.join(source_tree.root, file.path)
                 dst = os.path.join(target.root, file.path)
-                # create required directories and fill affected_dirs
-                create_path_for_file(target, file.path, source_tree, dry_run)
+                # create required directories
+                create_path_for_file(target, file.path, source_tree, dry_run=dry_run)
                 progress: Callable[[int], None] = lambda chunk: target_progress.update(files_task, advance=chunk)
                 if not dry_run:
                     # copy file, use 512 bytes up to 10MiB buffer size, depending on file size
@@ -243,27 +276,65 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
             task_progress.update(targets_task, advance=1)
 
 
-def create_path_for_file(target: BackupTarget, file_path: str, source_tree: Tree, dry_run: bool):
-    path = file_path
+def create_path_for_file(
+    target: BackupTarget, file_path: str, source_tree: Tree, *,
+    target_archive_prefix: Optional[str] = None, source_archive_prefix: Optional[str] = None,
+    dry_run: bool = False
+):
+    if target_archive_prefix:
+        # create archive path with permissions/ownership of source_tree root directory
+        root: DirNode = source_tree.get_dir("")
+        parents: List[str] = _extract_directories_from_path(target_archive_prefix, True)
+        while parents:
+            _create_path(parents.pop(), target, root, dry_run)
+    if source_archive_prefix:
+        file_relative_path = os.path.relpath(file_path, source_archive_prefix)
+        parents: List[str] = _extract_directories_from_path(file_relative_path, False)
+    else:
+        parents: List[str] = _extract_directories_from_path(file_path, False)
+    while parents:
+        path = parents.pop()
+        if source_archive_prefix:
+            source_path = os.path.join(source_archive_prefix, path)
+            source = source_tree.get_dir(source_path)
+        else:
+            source = source_tree.get_dir(path)
+        if target_archive_prefix:
+            path = os.path.join(target_archive_prefix, path)
+        _create_path(path, target, source, dry_run)
+
+
+def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool = False):
+    dst = os.path.join(target.root, path)
+    existing: Optional[DirNode] = target.get_dir(path)
+    if not existing:
+        if not dry_run:
+            os.mkdir(dst)
+            set_permissions(dst, source.mode, source.uid, source.gid)
+        node = DirNode(path, len(Path(path).parents) - 1, 0, source.mtime, source.mode, source.uid, source.gid, [])
+        target.add_node(node)
+        target.dirs_pending_mtime.append(node.path)
+    elif not existing.permissions_equal(source):
+        existing.mtime = source.mtime
+        existing.mode = source.mode
+        existing.uid = source.uid
+        existing.gid = source.gid
+        set_permissions(dst, source.mode, source.uid, source.gid)
+        target.dirs_pending_mtime.append(existing.path)
+
+
+def _extract_directories_from_path(from_path: str, is_dir: bool) -> List[str]:
+    if from_path == "":
+        return []
+    path = from_path
     parents: List[str] = []
+    if is_dir:
+        parents.append(path)
     while path != "":
         path = os.path.dirname(path)
         parents.append(path)
-    if not parents:
-        return []
     parents.pop()  # pop root path
-    while parents:
-        path = parents.pop()
-        source = source_tree.get_dir(path)
-        if not target.get(path):
-            dst = os.path.join(target.root, path)
-            if not dry_run:
-                os.mkdir(dst)
-                set_permissions(dst, source.mode, source.uid, source.gid)
-            node = copy(source)
-            node.children = []
-            node.size = 0
-            target.add_node(node)
+    return parents
 
 
 def copy_file(src: str, dst: str, *, buffer_size: int = 4096, progress: Callable[[int], None] = None) -> bool:

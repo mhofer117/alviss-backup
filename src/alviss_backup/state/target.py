@@ -14,6 +14,7 @@ class BackupTarget(Tree):
         self.name: str = name
         self.size: int = size
         self.used_size: int = 0
+        self.dirs_pending_mtime: List[str] = []
         if nodes:
             self.used_size = self.get_dir("").size
 
@@ -49,12 +50,14 @@ class BackupTarget(Tree):
         self.used_size = self.get_dir("").size
 
     def add_node(self, node: TreeNode):
-        parent = self.get_dir(os.path.dirname(node.path))
+        parent = self.parent(node)
         if not parent:
-            raise Exception(f"File added to target without parent directory: {node.path}")
+            raise Exception(f"File in target without parent directory: {node.path}")
         parent.size += node.size
         parent.children.append(os.path.basename(node.path))
-        parent.mtime = 0  # reset mtime so it will be re-set after copy operations finished
+        if parent.path not in self.dirs_pending_mtime:
+            # mark directory so mtime will be re-set after copy operations finished
+            self.dirs_pending_mtime.append(parent.path)
         while parent and parent.path != "":
             parent = self.get_dir(os.path.dirname(parent.path))
             parent.size += node.size
@@ -62,12 +65,14 @@ class BackupTarget(Tree):
         self._add(node)
 
     def remove_node(self, node: TreeNode):
-        parent = self.get_dir(os.path.dirname(node.path))
+        parent = self.parent(node)
         if not parent:
-            raise Exception(f"File removed from target but parent directory is missing: {node.path}")
+            raise Exception(f"File in target without parent directory: {node.path}")
         parent.size -= node.size
         parent.children.remove(os.path.basename(node.path))
-        parent.mtime = 0  # reset mtime so it will be re-set after copy operations finished
+        if parent.path not in self.dirs_pending_mtime:
+            # mark directory so mtime will be re-set after copy operations finished
+            self.dirs_pending_mtime.append(parent.path)
         while parent and parent.path != "":
             parent = self.get_dir(os.path.dirname(parent.path))
             parent.size -= node.size
