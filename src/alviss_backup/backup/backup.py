@@ -51,13 +51,14 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
             if not dry_run:
                 if os.path.isdir(dst):
                     shutil.rmtree(dst)
+                elif os.path.exists(dst):
+                    os.remove(dst)
                 create_path_for_file(
                     target, file.path, source_tree=target,
                     target_archive_prefix=archive_path, dry_run=dry_run
                 )
                 shutil.move(src, dst)
                 file.state = BackupState.ARCHIVED
-                # TODO: replace/remove existing file there (also in state)
                 target.move_file(file, os.path.join(archive_path, file.path))
 
         archive_root = os.path.join(target.root, archive_directory)
@@ -109,7 +110,8 @@ def _move_archive_into(from_archive, to_archive, target: BackupTarget, dry_run: 
         if not dry_run:
             if os.path.isdir(dst):
                 shutil.rmtree(dst)
-            # TODO: replace/remove existing file there (also in state)
+            elif os.path.exists(dst):
+                os.remove(dst)
             create_path_for_file(
                 target, file.path, source_tree=target,
                 target_archive_prefix=to_archive, source_archive_prefix=from_archive, dry_run=dry_run

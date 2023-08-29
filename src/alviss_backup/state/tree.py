@@ -168,8 +168,8 @@ class Tree:
                 files.append(node)
         return files
 
-    def parent(self, node: TreeNode) -> Optional[DirNode]:
-        parent = self.get_dir(os.path.dirname(node.path))
+    def parent(self, path: str) -> Optional[DirNode]:
+        parent = self.get_dir(os.path.dirname(path))
         return parent
 
     def refresh(self):

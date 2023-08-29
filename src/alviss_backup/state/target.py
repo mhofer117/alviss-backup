@@ -1,5 +1,6 @@
 import logging
 import os
+from pathlib import Path
 from typing import List
 
 from alviss_backup.constants import target_state_file
@@ -50,9 +51,11 @@ class BackupTarget(Tree):
         self.used_size = self.get_dir("").size
 
     def add_node(self, node: TreeNode):
-        parent = self.parent(node)
+        parent = self.parent(node.path)
         if not parent:
             raise Exception(f"File in target without parent directory: {node.path}")
+        if self.get(node.path):
+            raise Exception(f"File already exists in target: {node.path}")
         parent.size += node.size
         parent.children.append(os.path.basename(node.path))
         if parent.path not in self.dirs_pending_mtime:
@@ -65,7 +68,7 @@ class BackupTarget(Tree):
         self._add(node)
 
     def remove_node(self, node: TreeNode):
-        parent = self.parent(node)
+        parent = self.parent(node.path)
         if not parent:
             raise Exception(f"File in target without parent directory: {node.path}")
         parent.size -= node.size
@@ -79,25 +82,15 @@ class BackupTarget(Tree):
         self.used_size -= node.size
         self._remove(node)
 
-    def move_file(self, file: FileNode, new_path: str):
-        # create missing DirNote for all directories to new_path
-        parent_path = new_path
-        parents: List[str] = []
-        while parent_path != "":
-            parent_path = os.path.dirname(parent_path)
-            parents.append(parent_path)
-        parents.pop()  # pop root path
-        depth = -1
-        while parents:
-            path = parents.pop()
-            depth += 1
-            if not self.get_dir(path):
-                self.add_node(
-                    DirNode(path, depth, 0, 0, 0, None, None, [])
-                )
+    def move_file(self, file: FileNode, new_path: str, replace: bool = True):
         self.remove_node(file)
+        existing = self.get(new_path)
+        if existing and replace:
+            self.remove_node(existing)
+        elif existing:
+            raise Exception(f"Move to existing file: {new_path}")
         file.path = new_path
-        file.depth = depth + 1
+        file.depth = len(Path(new_path).parents) - 1
         self.add_node(file)
 
     def get_backed_up(self) -> List[FileNode]:

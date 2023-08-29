@@ -96,10 +96,11 @@ def backup(
         save_state(state, state_file)
     if archive:
         alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
+        alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
     else:
         alviss_backup.backup.clean_old_files(state.targets, dry_run)
-    alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
+        alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
     alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
     bundles: List[alviss_backup.backup.BackupBundle]
     # create bundles
