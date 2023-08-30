@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 from enum import Enum
@@ -12,6 +13,7 @@ from typing_extensions import Annotated
 import alviss_backup.backup
 from alviss_backup.state import State, BackupTarget, BackupState, save_state
 from alviss_backup.util import format_size
+from alviss_backup.logging import log
 
 APP_NAME = "alviss-backup"
 app = typer.Typer(name=APP_NAME, no_args_is_help=True)
@@ -41,12 +43,28 @@ def init_state(state_file: Path, root: Optional[Path] = None) -> State:
     return state
 
 
+@app.callback()
+def common(
+    verbose: Annotated[Optional[bool], typer.Option("--verbose", "-v")] = False,
+    quiet: Annotated[Optional[bool], typer.Option("--quiet", "-q")] = False,
+):
+    if verbose:
+        log.setLevel(logging.DEBUG)
+    elif quiet:
+        log.setLevel(logging.WARN)
+    else:
+        log.setLevel(logging.INFO)
+
+
 @app.command()
 def status(
     state_file: option_state_file,
 ):
     state = init_state(state_file)
+    old_loglevel = log.level
+    log.setLevel(logging.INFO)
     state.status()
+    log.setLevel(old_loglevel)
 
 
 @app.command()
