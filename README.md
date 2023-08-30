@@ -2,7 +2,7 @@
 
 ````
 # for development
-pip install -e .
+pip install --editable .
 # then run
 python3 -m alviss_backup
 # or
@@ -17,7 +17,7 @@ python3 src/alviss_backup/main.py
 * [x] archive check when overriding previously archived files, replace nodes / do not create duplicate node entries!
 * [ ] ~~do not store source tree in state?~~ required for restore
 * [x] truncate file copy progress
-* [ ] prevent duplicate runs.
+* [x] prevent duplicate runs.
 * [ ] add -v (--verbose) and -q (--quiet) options to configure log levels (DEBUG,WARN) set INFO by default
 * [ ] allow modification / re-calculation of target size.
       warn/make sure some space is available for the state file 

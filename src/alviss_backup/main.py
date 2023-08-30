@@ -1,10 +1,11 @@
-import os.path
+import os
 import sys
 from enum import Enum
 from pathlib import Path
 from shutil import disk_usage
 from typing import List, Optional, Tuple
 
+import pidfile
 import typer
 from typing_extensions import Annotated
 
@@ -12,7 +13,8 @@ import alviss_backup.backup
 from alviss_backup.state import State, BackupTarget, BackupState, save_state
 from alviss_backup.util import format_size
 
-app = typer.Typer(no_args_is_help=True)
+APP_NAME = "alviss-backup"
+app = typer.Typer(name=APP_NAME, no_args_is_help=True)
 
 option_state_file = Annotated[Path, typer.Argument(
     exists=False, file_okay=True, dir_okay=False, writable=True, readable=True, resolve_path=True
@@ -175,5 +177,17 @@ def add_targets(
     print(f'added {added} targets')
 
 
+def cli():
+    try:
+        app_dir = typer.get_app_dir(APP_NAME)
+        if not os.path.isdir(app_dir):
+            os.makedirs(app_dir, mode=0o700)
+        pid = os.path.join(app_dir, "lock.pid")
+        with pidfile.PIDFile(pid):
+            app()
+    except pidfile.AlreadyRunningError:
+        print('Already running.')
+
+
 if __name__ == '__main__':
-    app()
+    cli()

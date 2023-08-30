@@ -1,4 +1,4 @@
-from alviss_backup.main import app
+from alviss_backup.main import cli
 
 if __name__ == "__main__":
-    app()
+    cli()
