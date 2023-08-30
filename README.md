@@ -16,7 +16,7 @@ python3 src/alviss_backup/main.py
 * [x] archive directory permissions
 * [x] archive check when overriding previously archived files, replace nodes / do not create duplicate node entries!
 * [ ] ~~do not store source tree in state?~~ required for restore
-* [ ] truncate file copy progress
+* [x] truncate file copy progress
 * [ ] prevent duplicate runs.
 * [ ] add -v (--verbose) and -q (--quiet) options to configure log levels (DEBUG,WARN) set INFO by default
 * [ ] allow modification / re-calculation of target size.

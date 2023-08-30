@@ -4,6 +4,7 @@ import re
 import shutil
 import stat
 import sys
+import time
 from copy import copy
 from datetime import date
 from pathlib import Path
@@ -15,6 +16,7 @@ from rich.progress import Progress, SpinnerColumn, MofNCompleteColumn, \
     TextColumn, BarColumn, DownloadColumn, \
     TaskProgressColumn, TransferSpeedColumn, TimeRemainingColumn, \
     TimeElapsedColumn
+from rich.table import Column
 
 import alviss_backup.logging
 from alviss_backup.constants import archive_directory
@@ -220,12 +222,11 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
     )
     target_progress = Progress(
         SpinnerColumn(),
-        TextColumn("{task.description} Processing {task.fields[suffix]}"),
+        TextColumn("{task.description} Processing {task.fields[suffix]}", table_column=Column(max_width=70, overflow="fold")),
         TextColumn(
             "{task.fields[current]:{task.fields[count_len]}d}/{task.fields[count]}",
             style="progress.download",
         ),  # custom MofNCompleteColumn
-        BarColumn(),
         TaskProgressColumn(),
         TimeRemainingColumn(),
         DownloadColumn(binary_units=True),
