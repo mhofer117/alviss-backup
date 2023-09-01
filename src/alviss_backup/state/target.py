@@ -10,11 +10,12 @@ log = logging.getLogger("rich")
 
 
 class BackupTarget(Tree):
-    def __init__(self, name: str, root: str, size: int, nodes: List[TreeNode]):
+    def __init__(self, name: str, root: str, size: int, nodes: List[TreeNode], reserved_size: int = 0):
         super().__init__(root, nodes)
         self.name: str = name
         self.size: int = size
         self.used_size: int = 0
+        self.reserved_size: int = reserved_size
         self.dirs_pending_mtime: List[str] = []
         if nodes:
             self.used_size = self.get_dir("").size
@@ -110,4 +111,4 @@ class BackupTarget(Tree):
         nodes: List[TreeNode] = []
         for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))
-        return BackupTarget(json_dct['name'], json_dct['root'], json_dct['size'], nodes)
+        return BackupTarget(json_dct['name'], json_dct['root'], json_dct['size'], nodes, json_dct.get('reserved_size', 0))

@@ -30,7 +30,6 @@ def save_state(state: State, state_file_path: Path):
     log.info(f'saving state file {state_file}')
     with open(state_file, 'w') as f:
         f.write(state_encoded)
-        f.close()
     for target in state.targets:
         if not target.is_available():
             continue
@@ -38,7 +37,6 @@ def save_state(state: State, state_file_path: Path):
         log.info(f'saving target state file {state_file}')
         with open(state_file, 'w') as f:
             f.write(state_encoded)
-            f.close()
 
 
 class StateEncoder(JSONEncoder):

@@ -81,7 +81,7 @@ def plan_bundles(targets: List[BackupTarget], bundles: List[BackupBundle]) -> Li
         for bundle in bundles.copy():  # bundles list must be copied, so we can remove elements during iteration
             bundle_files = bundle.get_files_for_backup()
             bundle_size = sum(file.size for file in bundle_files)
-            if bundle_size > (target.size - target.used_size - planned_size):
+            if bundle_size > (target.size - target.used_size - target.reserved_size - planned_size):
                 continue
             planned_size += bundle_size
             target_files.extend(bundle_files)

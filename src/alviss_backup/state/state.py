@@ -41,6 +41,12 @@ class State:
         for target in self.targets:
             target.refresh()
         self.update_states(excludes)
+        # actual size may be a few bytes bigger due added info by StateEncoder
+        state_file_size = len(json.dumps(self, default=lambda x: x.__dict__))
+        for target in self.targets:
+            # state file should only grow 3 times in extreme cases, but we want to be on the safer side
+            # ignore possible issues due to small file / big disk block sizes for now
+            target.reserved_size = state_file_size * 3
 
     def update_states(self, excludes: Optional[List[str]]):
         if not excludes:
@@ -90,8 +96,8 @@ class State:
             if not target.is_available():
                 status = "OFFLINE"
             log.info(
-                "{} ({}), size: {}, available {}"
-                .format(target.name, status, format_size(target.size), format_size(target.size - target.used_size))
+                f'{target.name} ({status}), size: {format_size(target.size)}, '
+                f'available {format_size(target.size - target.used_size - target.reserved_size)}'
             )
             backed_up = target.get_backed_up()
             backed_up_size = sum(c.size for c in backed_up)
@@ -101,11 +107,9 @@ class State:
             log.info(" -> {:n} archived, size: {}".format(len(archived), format_size(archived_size)))
             obsolete = target.get_obsolete()
             obsolete_size = sum(c.size for c in obsolete)
-            # log.debug(json.dumps(obsolete, indent=4, cls=StateEncoder))
             log.info(" -> {:n} obsolete, size: {}".format(len(obsolete), format_size(obsolete_size)))
             ignored = target.get_ignored()
             ignored_size = sum(c.size for c in ignored)
-            # log.debug(json.dumps(ignored, indent=4, cls=StateEncoder))
             log.info(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
 
     def size(self):

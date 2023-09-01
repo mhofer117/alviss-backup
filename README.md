@@ -19,7 +19,8 @@ python3 src/alviss_backup/main.py
 * [x] truncate file copy progress
 * [x] prevent duplicate runs.
 * [x] add -v (--verbose) and -q (--quiet) options to configure log levels (DEBUG,WARN) set INFO by default
-* [ ] allow modification / re-calculation of target size.
-      warn/make sure some space is available for the state file 
+* [x] allow modification / re-calculation of target size.
+* [x] make sure some space is available for the state file
+* [ ] prevent out of space due to many small files (disk blocksize)
 * [ ] search/list targets
 * [ ] restore, partial restore
