@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
+import click
 import typer
 
 from alviss_backup.constants import archive_directory, target_state_file
@@ -20,9 +21,9 @@ log = logging.getLogger("rich")
 class State:
     def __init__(self, tree: Tree, targets: List[BackupTarget], timestamp: Optional[str] = None):
         self.version: int = 1
-        self.timestamp = timestamp
-        self.tree = tree
-        self.targets = targets
+        self.timestamp: Optional[str] = timestamp
+        self.tree: Tree = tree
+        self.targets: List[BackupTarget] = targets
         self.magic_files: List[str] = []
 
     def check_available(self) -> bool:
@@ -120,19 +121,22 @@ class State:
                 if source_root_path:
                     root = f'{source_root_path.absolute()}'
                     if state.tree.root != root:
-                        confirm = typer.confirm(
-                            f'Root path has changed, are you sure you want to continue? (old path: {state.tree.root})'
+                        typer.confirm(
+                            f'Root path has changed, are you sure you want to continue? (old path: {state.tree.root})',
+                            abort=True
                         )
-                        if not confirm:
-                            raise typer.Abort()
                         state.tree.root = root
+                log.info(f'backup root directory is {state.tree.root}')
                 return state
         else:
+            log.info(f'creating state file {state_file}')
             if not source_root_path:
-                print("Root path is missing")
-                raise typer.Abort()
+                source_root_path = typer.prompt("Please enter root path to back up", type=click.types.Path(
+                    exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+                ))
             root = f'{source_root_path.absolute()}'
             state: State = State(Tree(root, []), [])
+            log.info(f'backup root directory is {state.tree.root}')
             return state
 
     @staticmethod

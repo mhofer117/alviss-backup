@@ -5,9 +5,10 @@ import typer
 from typing_extensions import Annotated
 
 import alviss_backup.backup
-from alviss_backup.cli import init_state
-from alviss_backup.state import BackupTarget, BackupState, save_state
-from ._app import app, common_arg_state_file, common_arg_root, common_arg_excludes
+from alviss_backup.state import BackupTarget, BackupState, save_state, \
+    init_state
+from ._app import app, common_arg_state_file, common_arg_root, \
+    common_arg_excludes
 
 
 class BundleSort(str, Enum):
