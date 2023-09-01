@@ -3,6 +3,7 @@ import logging
 import os
 from json import JSONEncoder
 from pathlib import Path
+from typing import Optional
 
 from alviss_backup.constants import target_state_file
 from .state import State
@@ -10,6 +11,13 @@ from .target import BackupTarget
 from .tree import Tree, TreeNode
 
 log = logging.getLogger("rich")
+
+
+def init_state(state_file: Path, root: Optional[Path] = None) -> State:
+    if not state_file:
+        raise Exception("No state file specified")
+    state = State.init(state_file, root)
+    return state
 
 
 def to_json(obj) -> str:

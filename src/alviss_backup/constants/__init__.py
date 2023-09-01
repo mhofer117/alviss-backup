@@ -1,2 +1,1 @@
-target_state_file = '.alviss-state-target.json'
-archive_directory = '.alviss-archive'
+from .constants import *
