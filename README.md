@@ -21,6 +21,6 @@ python3 src/alviss_backup/main.py
 * [x] add -v (--verbose) and -q (--quiet) options to configure log levels (DEBUG,WARN) set INFO by default
 * [x] allow modification / re-calculation of target size.
 * [x] make sure some space is available for the state file
-* [ ] prevent out of space due to many small files (disk blocksize)
+* [x] prevent out of space with many small files due to disk block size
 * [ ] search/list targets
 * [ ] restore, partial restore

@@ -112,8 +112,8 @@ class State:
             ignored_size = sum(c.size for c in ignored)
             log.info(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
 
-    def size(self):
-        return self.tree.get_dir("").size
+    def size(self) -> int:
+        return sum(f.size for f in self.tree.all_files())
 
     @staticmethod
     def init(state_file_path: Path, source_root_path: Optional[Path] = None):

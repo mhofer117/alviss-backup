@@ -80,7 +80,7 @@ def plan_bundles(targets: List[BackupTarget], bundles: List[BackupBundle]) -> Li
         planned_size = 0
         for bundle in bundles.copy():  # bundles list must be copied, so we can remove elements during iteration
             bundle_files = bundle.get_files_for_backup()
-            bundle_size = sum(file.size for file in bundle_files)
+            bundle_size = sum(file.calculate_size_on_disk(target.block_size) for file in bundle_files)
             if bundle_size > (target.size - target.used_size - target.reserved_size - planned_size):
                 continue
             planned_size += bundle_size
@@ -90,6 +90,7 @@ def plan_bundles(targets: List[BackupTarget], bundles: List[BackupBundle]) -> Li
             files_for_targets.append((target, target_files))
     if len(bundles):
         remaining_files = [item for bundle in bundles for item in bundle.get_files_for_backup()]
+        # hint: it is possible to have very small files remaining but they won't fit due to block size of the target
         remaining_size = sum(file.size for file in remaining_files)
         log.warning(
             f'Not enough target disk space, missing {format_size(remaining_size)} for {len(remaining_files)} files, '

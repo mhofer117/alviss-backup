@@ -4,21 +4,28 @@ from pathlib import Path
 from typing import List
 
 from alviss_backup.constants import target_state_file
-from .tree import Tree, TreeNode, FileNode, BackupState, DirNode
+from alviss_backup.util import disk_block_size, size_on_disk
+from .tree import Tree, TreeNode, FileNode, BackupState
 
 log = logging.getLogger("rich")
 
 
 class BackupTarget(Tree):
-    def __init__(self, name: str, root: str, size: int, nodes: List[TreeNode], reserved_size: int = 0):
+    def __init__(
+        self, name: str, root: str, size: int, nodes: List[TreeNode],
+        reserved_size: int = 0, used_size: int = 0, block_size: int = 0
+    ):
         super().__init__(root, nodes)
         self.name: str = name
         self.size: int = size
-        self.used_size: int = 0
+        self.used_size: int = used_size
         self.reserved_size: int = reserved_size
+        self.block_size: int = block_size
+        if self.is_available():
+            filepath = os.path.join(self.root, target_state_file)
+            os_stat = os.stat(filepath)
+            self.block_size = disk_block_size(filepath, os_stat)
         self.dirs_pending_mtime: List[str] = []
-        if nodes:
-            self.used_size = self.get_dir("").size
 
     def _remove(self, node: TreeNode):
         del self._nodes[node.path]
@@ -42,14 +49,14 @@ class BackupTarget(Tree):
         for new_node in new_nodes:
             existing = self.get(new_node.path)
             if isinstance(existing, FileNode) and isinstance(new_node, FileNode):
-                # preserve state and removed_at for existing file nodes
+                # preserve state, removed_at for existing file nodes
                 # do not check equality here, it is checked separately in state.update_states
                 new_node.state = existing.state
                 new_node.removed_at = existing.removed_at
             if existing:
                 self._remove(existing)
             self._add(new_node)
-        self.used_size = self.get_dir("").size
+        self.used_size = self.calculate_actual_disk_used()
 
     def add_node(self, node: TreeNode):
         parent = self.parent(node.path)
@@ -57,30 +64,25 @@ class BackupTarget(Tree):
             raise Exception(f"File in target without parent directory: {node.path}")
         if self.get(node.path):
             raise Exception(f"File already exists in target: {node.path}")
-        parent.size += node.size
         parent.children.append(os.path.basename(node.path))
         if parent.path not in self.dirs_pending_mtime:
             # mark directory so mtime will be re-set after copy operations finished
             self.dirs_pending_mtime.append(parent.path)
-        while parent and parent.path != "":
-            parent = self.get_dir(os.path.dirname(parent.path))
-            parent.size += node.size
-        self.used_size += node.size
+        absolute_path = os.path.join(self.root, node.path)
+        os_stat = os.stat(absolute_path)
+        node.size_on_disk = size_on_disk(absolute_path, os_stat)
+        self.used_size += node.get_size_on_disk()
         self._add(node)
 
     def remove_node(self, node: TreeNode):
         parent = self.parent(node.path)
         if not parent:
             raise Exception(f"File in target without parent directory: {node.path}")
-        parent.size -= node.size
         parent.children.remove(os.path.basename(node.path))
         if parent.path not in self.dirs_pending_mtime:
             # mark directory so mtime will be re-set after copy operations finished
             self.dirs_pending_mtime.append(parent.path)
-        while parent and parent.path != "":
-            parent = self.get_dir(os.path.dirname(parent.path))
-            parent.size -= node.size
-        self.used_size -= node.size
+        self.used_size -= node.get_size_on_disk()
         self._remove(node)
 
     def move_file(self, file: FileNode, new_path: str, replace: bool = True):
@@ -111,4 +113,7 @@ class BackupTarget(Tree):
         nodes: List[TreeNode] = []
         for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))
-        return BackupTarget(json_dct['name'], json_dct['root'], json_dct['size'], nodes, json_dct.get('reserved_size', 0))
+        return BackupTarget(
+            json_dct['name'], json_dct['root'], json_dct['size'], nodes,
+            json_dct.get('reserved_size', 0), json_dct.get('used_size', 0), json_dct.get('block_size', 0)
+        )

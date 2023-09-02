@@ -4,7 +4,6 @@ import re
 import shutil
 import stat
 import sys
-import time
 from copy import copy
 from datetime import date
 from pathlib import Path
@@ -13,7 +12,7 @@ from typing import Callable, List, Optional, Tuple
 from rich.console import Group as ConsoleGroup
 from rich.live import Live
 from rich.progress import Progress, SpinnerColumn, MofNCompleteColumn, \
-    TextColumn, BarColumn, DownloadColumn, \
+    TextColumn, DownloadColumn, \
     TaskProgressColumn, TransferSpeedColumn, TimeRemainingColumn, \
     TimeElapsedColumn
 from rich.table import Column
@@ -40,7 +39,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
                     log.debug(f'removing file (excluded from archiving) "{file.path}" in {target.name}')
                     if not dry_run:
                         os.remove(path)
-                    target.remove_node(file)
+                        target.remove_node(file)
                     continue
                 removed_at = date.today()
                 if file.removed_at:
@@ -134,7 +133,7 @@ def clean_old_files(targets: List[BackupTarget]):
             log.debug(f'removing file "{file.path}" in {target.name}')
             if not dry_run:
                 os.remove(path)
-            target.remove_node(file)
+                target.remove_node(file)
 
 
 def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool):
@@ -147,7 +146,7 @@ def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool):
             log.debug(f'removing {node.path} in {target.name}')
             if not dry_run:
                 os.rmdir(os.path.join(target.root, node.path))
-            target.remove_node(node)
+                target.remove_node(node)
 
 
 def sync_permissions(targets: List[BackupTarget], source_tree: Tree, dry_run: bool):
@@ -222,7 +221,8 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
     )
     target_progress = Progress(
         SpinnerColumn(),
-        TextColumn("{task.description} Processing {task.fields[suffix]}", table_column=Column(max_width=70, overflow="fold")),
+        TextColumn("{task.description} Processing {task.fields[suffix]}",
+                   table_column=Column(max_width=70, overflow="fold")),
         TextColumn(
             "{task.fields[current]:{task.fields[count_len]}d}/{task.fields[count]}",
             style="progress.download",
@@ -313,15 +313,21 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
         if not dry_run:
             os.mkdir(dst)
             set_permissions(dst, source.mode, source.uid, source.gid)
-        node = DirNode(path, len(Path(path).parents) - 1, 0, source.mtime, source.mode, source.uid, source.gid, [])
-        target.add_node(node)
-        target.dirs_pending_mtime.append(node.path)
+            node = DirNode(
+                path,
+                depth=len(Path(path).parents) - 1, size=source.size, mtime=source.mtime, mode=source.mode, uid=source.uid,
+                gid=source.gid, size_on_disk=None,
+                children=[]
+            )
+            target.add_node(node)
+            target.dirs_pending_mtime.append(node.path)
     elif not existing.permissions_equal(source):
-        existing.mtime = source.mtime
-        existing.mode = source.mode
-        existing.uid = source.uid
-        existing.gid = source.gid
-        set_permissions(dst, source.mode, source.uid, source.gid)
+        if not dry_run:
+            existing.mtime = source.mtime
+            existing.mode = source.mode
+            existing.uid = source.uid
+            existing.gid = source.gid
+            set_permissions(dst, source.mode, source.uid, source.gid)
         target.dirs_pending_mtime.append(existing.path)
 
 

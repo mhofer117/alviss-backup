@@ -7,7 +7,8 @@ from typing import List
 import click
 import typer
 
-from alviss_backup.state import State, BackupTarget, Tree, save_state, init_state
+from alviss_backup.state import State, BackupTarget, Tree, save_state, \
+    init_state
 from alviss_backup.util import format_size
 from ._app import app, common_arg_state_file, common_arg_root
 
@@ -90,8 +91,7 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: List
     total, used, free = disk_usage(path)
     existing_files = Tree(path, [])
     existing_files.refresh()
-    existing_files_size = existing_files.get_dir("").size
-    max_calculated_size = free + existing_files_size
+    max_calculated_size = free + existing_files.calculate_actual_disk_used()
     print(f'Detected {max_calculated_size}B ({format_size(max_calculated_size)}) usable space')
     size: int = typer.prompt("Override target size", default=target.size, type=int)
     if size > max_calculated_size:
