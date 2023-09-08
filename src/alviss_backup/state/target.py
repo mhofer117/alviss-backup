@@ -44,15 +44,16 @@ class BackupTarget(Tree):
             return
         log.info(f'loading file tree from target {self.name} at {self.root}')
         refresh_start = time.time()
-        new_nodes: List[TreeNode] = Tree._build(self.root)
+        new_nodes: Tree = Tree(self.root, [])
+        new_nodes.refresh()
         tree_refresh_end = time.time()
         log.debug(f'{self.name}: refreshing {self.root} took {format_duration(tree_refresh_end - refresh_start)}')
         for old_node in self.all():
-            if not any(new_node.path == old_node.path for new_node in new_nodes):
+            if not new_nodes.get(old_node.path):
                 self._remove(old_node)
         remove_nodes_end = time.time()
         log.debug(f'{self.name}: removing nonexistent nodes took {format_duration(remove_nodes_end - tree_refresh_end)}')
-        for new_node in new_nodes:
+        for new_node in new_nodes.all():
             existing = self.get(new_node.path)
             if isinstance(existing, FileNode) and isinstance(new_node, FileNode):
                 # preserve state, removed_at for existing file nodes
