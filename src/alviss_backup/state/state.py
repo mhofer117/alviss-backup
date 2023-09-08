@@ -11,7 +11,7 @@ import click
 import typer
 
 from alviss_backup.constants import archive_directory, target_state_file
-from alviss_backup.util import format_size
+from alviss_backup.util import format_size, format_duration
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
 
@@ -37,16 +37,25 @@ class State:
         self.check_available()
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
         log.info(f'loading file tree from source {self.tree.root}')
+        refresh_start = time.time()
         self.tree.refresh()
+        tree_refresh_end = time.time()
+        log.debug(f'refreshing {self.tree.root} took {format_duration(tree_refresh_end - refresh_start)}')
         for target in self.targets:
             target.refresh()
+        target_refresh_end = time.time()
+        log.debug(f'refreshing targets took {format_duration(target_refresh_end - tree_refresh_end)}')
         self.update_states(excludes)
+        update_states_end = time.time()
+        log.debug(f'updating states took {format_duration(update_states_end - target_refresh_end)}')
         # actual size may be a few bytes bigger due added info by StateEncoder
         state_file_size = len(json.dumps(self, default=lambda x: x.__dict__))
         for target in self.targets:
             # state file should only grow 3 times in extreme cases, but we want to be on the safer side
             # ignore possible issues due to small file / big disk block sizes for now
             target.reserved_size = state_file_size * 3
+        refresh_end = time.time()
+        log.debug(f'total refresh duration was {format_duration(refresh_end - refresh_start)}')
 
     def update_states(self, excludes: Optional[List[str]]):
         if not excludes:

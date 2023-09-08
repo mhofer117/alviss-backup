@@ -1,10 +1,11 @@
 import logging
 import os
+import time
 from pathlib import Path
 from typing import List
 
 from alviss_backup.constants import target_state_file
-from alviss_backup.util import disk_block_size, size_on_disk
+from alviss_backup.util import disk_block_size, size_on_disk, format_duration
 from .tree import Tree, TreeNode, FileNode, BackupState
 
 log = logging.getLogger("rich")
@@ -42,10 +43,15 @@ class BackupTarget(Tree):
             log.info(f'target is offline: {self.name} at {self.root}')
             return
         log.info(f'loading file tree from target {self.name} at {self.root}')
+        refresh_start = time.time()
         new_nodes: List[TreeNode] = Tree._build(self.root)
+        tree_refresh_end = time.time()
+        log.debug(f'{self.name}: refreshing {self.root} took {format_duration(tree_refresh_end - refresh_start)}')
         for old_node in self.all():
             if not any(new_node.path == old_node.path for new_node in new_nodes):
                 self._remove(old_node)
+        remove_nodes_end = time.time()
+        log.debug(f'{self.name}: removing nonexistent nodes took {format_duration(remove_nodes_end - tree_refresh_end)}')
         for new_node in new_nodes:
             existing = self.get(new_node.path)
             if isinstance(existing, FileNode) and isinstance(new_node, FileNode):
@@ -56,7 +62,13 @@ class BackupTarget(Tree):
             if existing:
                 self._remove(existing)
             self._add(new_node)
+        replace_nodes_end = time.time()
+        log.debug(f'{self.name}: replacing existing nodes took {format_duration(replace_nodes_end - remove_nodes_end)}')
         self.used_size = self.calculate_actual_disk_used()
+        calculate_size_end = time.time()
+        log.debug(f'{self.name}: calculating size {format_duration(calculate_size_end - replace_nodes_end)}')
+        refresh_end = time.time()
+        log.debug(f'{self.name}: total refresh duration was {format_duration(refresh_end - refresh_start)}')
 
     def add_node(self, node: TreeNode):
         parent = self.parent(node.path)
