@@ -48,7 +48,7 @@ def backup(
     if magic_files:
         state.magic_files = magic_files
     if not state.targets:
-        raise Exception("No targets configured for {}".format(state.tree.root))
+        raise Exception(f'No targets configured for {state.tree.root}')
     state.refresh(excludes)
     if not dry_run:
         save_state(state, state_file)
@@ -78,7 +78,6 @@ def backup(
             elif bundle_sort == BundleSort.sorted_by_age_desc:
                 bundles.reverse()
         else:
-            print('not sorting bundles!')
             bundles = bundles.all()
     files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = alviss_backup.backup.plan_bundles(state.targets, bundles)
     alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)

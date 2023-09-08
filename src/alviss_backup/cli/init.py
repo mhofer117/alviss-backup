@@ -106,10 +106,10 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: List
 
 def root_action(state: State, state_file: Path):
     print(f'There are currently {len(state.targets)} backup targets')
-    print(" 1 Add new target")
-    print(" 2 Modify target")
-    print(" 3 Remove target")
-    print(" 4 Finish / Exit")
+    print(' 1 Add new target')
+    print(' 2 Modify target')
+    print(' 3 Remove target')
+    print(' 4 Finish / Exit')
     click_choice = click.Choice(['1', '2', '3', '4'])
     action: click.Choice = typer.prompt(
         "What would you like to do?",

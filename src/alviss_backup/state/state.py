@@ -118,16 +118,16 @@ class State:
         if not self.timestamp:
             log.error(f'alviss backup not yet initialized at {self.tree.root}')
             return
-        log.info("Total source size: {} at {}".format(format_size(self.size()), self.timestamp))
+        log.info(f'Total source size: {format_size(self.size())} at {self.timestamp}')
         total_target_size = sum(t.size for t in self.targets)
-        log.info("Total target size: {}".format(format_size(total_target_size)))
+        log.info(f'Total target size: {format_size(total_target_size)}')
         all_files = list(filter(lambda file: file.state != BackupState.IGNORE, self.tree.all_files()))
         all_files_size = sum(f.size for f in all_files)
         backed_up = list(filter(lambda node: node.state == BackupState.BACKED_UP, all_files))
         backed_up_size = sum(f.size for f in backed_up)
         log.info(
-            "Total backed up: {}/{}, {}/{}"
-            .format(len(backed_up), len(all_files), format_size(backed_up_size), format_size(all_files_size))
+            f'Total backed up: {len(backed_up)}/{len(all_files)}, '
+            f'{format_size(backed_up_size)}/{format_size(all_files_size)}'
         )
         for target in self.targets:
             status = "AVAILABLE"
@@ -139,16 +139,16 @@ class State:
             )
             backed_up = target.get_backed_up() + target.get_moved()
             backed_up_size = sum(c.size for c in backed_up)
-            log.info(" -> {:n} backed up, size: {}".format(len(backed_up), format_size(backed_up_size)))
+            log.info(f' -> {len(backed_up)} backed up, size: {format_size(backed_up_size)}')
             archived = target.get_archived()
             archived_size = sum(c.size for c in archived)
-            log.info(" -> {:n} archived, size: {}".format(len(archived), format_size(archived_size)))
+            log.info(f' -> {len(archived)} archived, size: {format_size(archived_size)}')
             obsolete = target.get_obsolete()
             obsolete_size = sum(c.size for c in obsolete)
-            log.info(" -> {:n} obsolete, size: {}".format(len(obsolete), format_size(obsolete_size)))
+            log.info(f' -> {len(obsolete)} obsolete, size: {format_size(obsolete_size)}')
             ignored = target.get_ignored()
             ignored_size = sum(c.size for c in ignored)
-            log.info(" -> {:n} ignored, size: {}".format(len(ignored), format_size(ignored_size)))
+            log.info(f' -> {len(ignored)} ignored, size: {format_size(ignored_size)}')
 
     def size(self) -> int:
         return sum(f.size for f in self.tree.all_files())
