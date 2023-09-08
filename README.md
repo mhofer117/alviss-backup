@@ -22,8 +22,7 @@ python3 src/alviss_backup/main.py
 * [x] allow modification / re-calculation of target size.
 * [x] make sure some space is available for the state file
 * [x] prevent out of space with many small files due to disk block size
-* [ ] performance metrics / optimization
-* [ ] file hashing / otherwise detect moves?
+* [x] detect moves if possible, verify before moving
 * [ ] cleanup backup module / split functions into different files
 * [ ] search/list targets
 * [ ] restore, partial restore

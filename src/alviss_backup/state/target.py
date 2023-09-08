@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import List
 
 from alviss_backup.constants import target_state_file
-from alviss_backup.util import disk_block_size, size_on_disk, format_duration
+from alviss_backup.util import disk_block_size, size_on_disk
 from .tree import Tree, TreeNode, FileNode, BackupState
 
 log = logging.getLogger("rich")
@@ -50,10 +50,11 @@ class BackupTarget(Tree):
         for new_node in new_nodes.all():
             existing = self.get(new_node.path)
             if isinstance(existing, FileNode) and isinstance(new_node, FileNode):
-                # preserve state, removed_at for existing file nodes
+                # preserve state, removed_at, moved_to for existing file nodes
                 # do not check equality here, it is checked separately in state.update_states
                 new_node.state = existing.state
                 new_node.removed_at = existing.removed_at
+                new_node.moved_to = existing.moved_to
             if existing:
                 self._remove(existing)
             self._add(new_node)
@@ -99,6 +100,9 @@ class BackupTarget(Tree):
 
     def get_backed_up(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.BACKED_UP, self.all_files()))
+
+    def get_moved(self) -> List[FileNode]:
+        return list(filter(lambda node: node.state == BackupState.MOVED, self.all_files()))
 
     def get_archived(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.ARCHIVED, self.all_files()))

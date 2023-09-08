@@ -52,6 +52,7 @@ def backup(
     state.refresh(excludes)
     if not dry_run:
         save_state(state, state_file)
+    alviss_backup.backup.perform_moves(state.targets, state.tree, dry_run)
     if archive:
         alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
         alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)

@@ -53,27 +53,65 @@ class State:
             excludes = []
         excludes.append(f'^{re.escape(target_state_file)}$')
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
+        # mark source tree files as IGNORED or NOT_BACKED_UP
         for file in self.tree.all_files():
             if any(pattern.search(file.path) for pattern in exclude_patterns):
                 log.debug(f"ignoring source file {file.path}")
                 file.state = BackupState.IGNORE
             else:
                 file.state = BackupState.NOT_BACKED_UP
+        # detect IGNORED/ARCHIVED/BACKED_UP, otherwise mark as OBSOLETE and set removed_at
         for target in self.targets:
             for node in target.all_files():
                 current_item: FileNode = self.tree.get_file(node.path)
+                # do not verify MOVED state here, shall be re-calculated later
                 if any(pattern.search(node.path) for pattern in exclude_patterns):
                     log.debug(f"ignoring target file {node.path}")
                     node.state = BackupState.IGNORE
+                elif node.path.startswith(archive_directory):
+                    node.state = BackupState.ARCHIVED
                 elif current_item and node.equals(current_item):
                     node.state = BackupState.BACKED_UP
                     # also mark original node as backed up
                     current_item.state = BackupState.BACKED_UP
-                elif node.path.startswith(archive_directory):
-                    node.state = BackupState.ARCHIVED
                 elif node.state != BackupState.OBSOLETE:
                     node.state = BackupState.OBSOLETE
                     node.removed_at = time.time()
+                if node.state != BackupState.OBSOLETE:
+                    node.removed_at = None
+        # detect MOVED files by comparing source NOT_BACKED_UP and target OBSOLETE
+        not_backed_up: List[FileNode] = list(filter(
+            lambda file: file.state == BackupState.NOT_BACKED_UP,
+            self.tree.all_files()
+        ))
+        obsolete: List[FileNode] = []
+        for target in self.targets:
+            for node in target.get_obsolete():
+                obsolete.append(node)
+        obsolete_hashmap: dict = {}
+        for node in obsolete:
+            hashed = f'{node.size}-{node.mtime}'
+            if not obsolete_hashmap.get(hashed, None):
+                obsolete_hashmap[hashed] = []
+            obsolete_hashmap[hashed].append(node)
+        not_backed_up_hashmap: dict = {}
+        for node in not_backed_up:
+            hashed = f'{node.size}-{node.mtime}'
+            if not not_backed_up_hashmap.get(hashed, None):
+                not_backed_up_hashmap[hashed] = []
+            not_backed_up_hashmap[hashed].append(node)
+        obsolete_nodes: List[FileNode]  # type hint
+        for hashed, obsolete_nodes in obsolete_hashmap.items():
+            if hashed in not_backed_up_hashmap:
+                pendants: List[FileNode] = not_backed_up_hashmap[hashed]
+                if len(pendants) == len(obsolete_nodes):
+                    moved_node: FileNode  # type hint
+                    for i, moved_node in enumerate(obsolete_nodes):
+                        moved_node.moved_to = pendants[i].path
+                        moved_node.state = BackupState.MOVED
+                        moved_node.removed_at = None
+                        # also mark original node as backed up
+                        pendants[i].state = BackupState.BACKED_UP
 
     def status(self):
         self.check_available()
@@ -99,7 +137,7 @@ class State:
                 f'{target.name} ({status}), size: {format_size(target.size)}, '
                 f'available {format_size(target.size - target.used_size - target.reserved_size)}'
             )
-            backed_up = target.get_backed_up()
+            backed_up = target.get_backed_up() + target.get_moved()
             backed_up_size = sum(c.size for c in backed_up)
             log.info(" -> {:n} backed up, size: {}".format(len(backed_up), format_size(backed_up_size)))
             archived = target.get_archived()

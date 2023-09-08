@@ -14,6 +14,7 @@ class BackupState(str, Enum):
     IGNORE = 'IGNORE'
     NOT_BACKED_UP = 'NOT_BACKED_UP'
     BACKED_UP = 'BACKED_UP'
+    MOVED = 'MOVED'
     OBSOLETE = 'OBSOLETE'
     ARCHIVED = 'ARCHIVED'
 
@@ -69,11 +70,12 @@ class TreeNode:
             )
         if json_dct['type'] == NodeType.FILE:
             state: str = json_dct.get('state', BackupState.NOT_BACKED_UP)
-            removed_at: float = json_dct.get('removed_at', None)
+            removed_at: Optional[float] = json_dct.get('removed_at', None)
+            moved_to: Optional[str] = json_dct.get('moved_to', None)
             return FileNode(
                 path,
                 depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, size_on_disk=size_on_disk,
-                state=BackupState(state), removed_at=removed_at
+                state=BackupState(state), removed_at=removed_at, moved_to=moved_to
             )
         raise TypeError(f'JSON dictionary {json_dct} cannot be deserialized into TreeNode')
 
@@ -110,10 +112,11 @@ class FileNode(TreeNode):
         self,
         path: str, *,
         depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], size_on_disk: Optional[int],
-        state: BackupState = BackupState.NOT_BACKED_UP, removed_at: Optional[float] = None
+        state: BackupState = BackupState.NOT_BACKED_UP, removed_at: Optional[float] = None, moved_to: Optional[str] = None,
     ):
         self.state: BackupState = state
         self.removed_at: Optional[float] = removed_at
+        self.moved_to: Optional[str] = moved_to
         TreeNode.__init__(
             self, NodeType.FILE, path,
             depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, size_on_disk=size_on_disk
@@ -121,7 +124,11 @@ class FileNode(TreeNode):
 
     def equals(self, other: object):
         return isinstance(other, FileNode) and \
-            self.path == other.path and self.mtime == other.mtime and self.size == other.size
+            self.path == other.path and self.size_mtime_equals(other)
+
+    def size_mtime_equals(self, other: object):
+        return isinstance(other, FileNode) and \
+            self.mtime == other.mtime and self.size == other.size
 
 
 class Tree:
