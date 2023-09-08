@@ -80,7 +80,9 @@ class BackupTarget(Tree):
         parent = self.parent(node.path)
         if not parent:
             raise Exception(f"File in target without parent directory: {node.path}")
-        parent.children.remove(os.path.basename(node.path))
+        basename = os.path.basename(node.path)
+        if basename in parent.children:
+            parent.children.remove(basename)
         if parent.path not in self.dirs_pending_mtime:
             # mark directory so mtime will be re-set after copy operations finished
             self.dirs_pending_mtime.append(parent.path)

@@ -1,0 +1,76 @@
+import logging
+import os
+from pathlib import Path
+from typing import List, Optional
+
+from alviss_backup.state import Tree, BackupTarget, DirNode
+from .permissions import _set_permissions
+
+log = logging.getLogger("rich")
+
+
+def create_path_for_file(
+    target: BackupTarget, file_path: str, source_tree: Tree, *,
+    target_archive_prefix: Optional[str] = None, source_archive_prefix: Optional[str] = None,
+    dry_run: bool = False
+):
+    if target_archive_prefix:
+        # create archive path with permissions/ownership of source_tree root directory
+        root: DirNode = source_tree.get_dir("")
+        parents: List[str] = _extract_directories_from_path(target_archive_prefix, True)
+        while parents:
+            _create_path(parents.pop(), target, root, dry_run)
+    if source_archive_prefix:
+        file_relative_path = os.path.relpath(file_path, source_archive_prefix)
+        parents: List[str] = _extract_directories_from_path(file_relative_path, False)
+    else:
+        parents: List[str] = _extract_directories_from_path(file_path, False)
+    while parents:
+        path = parents.pop()
+        if source_archive_prefix:
+            source_path = os.path.join(source_archive_prefix, path)
+            source = source_tree.get_dir(source_path)
+        else:
+            source = source_tree.get_dir(path)
+        if target_archive_prefix:
+            path = os.path.join(target_archive_prefix, path)
+        _create_path(path, target, source, dry_run)
+
+
+def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool = False):
+    dst = os.path.join(target.root, path)
+    existing: Optional[DirNode] = target.get_dir(path)
+    if not existing:
+        if not dry_run:
+            os.mkdir(dst)
+            _set_permissions(dst, source.mode, source.uid, source.gid)
+            node = DirNode(
+                path,
+                depth=len(Path(path).parents) - 1, size=source.size, mtime=source.mtime, mode=source.mode, uid=source.uid,
+                gid=source.gid, size_on_disk=None,
+                children=[]
+            )
+            target.add_node(node)
+            target.dirs_pending_mtime.append(node.path)
+    elif not existing.permissions_equal(source):
+        if not dry_run:
+            existing.mtime = source.mtime
+            existing.mode = source.mode
+            existing.uid = source.uid
+            existing.gid = source.gid
+            _set_permissions(dst, source.mode, source.uid, source.gid)
+        target.dirs_pending_mtime.append(existing.path)
+
+
+def _extract_directories_from_path(from_path: str, is_dir: bool) -> List[str]:
+    if from_path == "":
+        return []
+    path = from_path
+    parents: List[str] = []
+    if is_dir:
+        parents.append(path)
+    while path != "":
+        path = os.path.dirname(path)
+        parents.append(path)
+    parents.pop()  # pop root path
+    return parents
