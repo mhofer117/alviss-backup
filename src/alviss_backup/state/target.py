@@ -1,6 +1,5 @@
 import logging
 import os
-import time
 from pathlib import Path
 from typing import List
 
@@ -43,16 +42,11 @@ class BackupTarget(Tree):
             log.info(f'target is offline: {self.name} at {self.root}')
             return
         log.info(f'loading file tree from target {self.name} at {self.root}')
-        refresh_start = time.time()
         new_nodes: Tree = Tree(self.root, [])
         new_nodes.refresh()
-        tree_refresh_end = time.time()
-        log.debug(f'{self.name}: refreshing {self.root} took {format_duration(tree_refresh_end - refresh_start)}')
         for old_node in self.all():
             if not new_nodes.get(old_node.path):
                 self._remove(old_node)
-        remove_nodes_end = time.time()
-        log.debug(f'{self.name}: removing nonexistent nodes took {format_duration(remove_nodes_end - tree_refresh_end)}')
         for new_node in new_nodes.all():
             existing = self.get(new_node.path)
             if isinstance(existing, FileNode) and isinstance(new_node, FileNode):
@@ -63,13 +57,7 @@ class BackupTarget(Tree):
             if existing:
                 self._remove(existing)
             self._add(new_node)
-        replace_nodes_end = time.time()
-        log.debug(f'{self.name}: replacing existing nodes took {format_duration(replace_nodes_end - remove_nodes_end)}')
         self.used_size = self.calculate_actual_disk_used()
-        calculate_size_end = time.time()
-        log.debug(f'{self.name}: calculating size {format_duration(calculate_size_end - replace_nodes_end)}')
-        refresh_end = time.time()
-        log.debug(f'{self.name}: total refresh duration was {format_duration(refresh_end - refresh_start)}')
 
     def add_node(self, node: TreeNode):
         parent = self.parent(node.path)
