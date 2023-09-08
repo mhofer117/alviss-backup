@@ -137,9 +137,10 @@ class State:
                 f'{target.name} ({status}), size: {format_size(target.size)}, '
                 f'available {format_size(target.size - target.used_size - target.reserved_size)}'
             )
-            backed_up = target.get_backed_up() + target.get_moved()
-            backed_up_size = sum(c.size for c in backed_up)
-            log.info(f' -> {len(backed_up)} backed up, size: {format_size(backed_up_size)}')
+            moved = target.get_moved()
+            backed_up = target.get_backed_up()
+            backed_up_size = sum(c.size for c in backed_up + moved)
+            log.info(f' -> {len(backed_up + moved)} backed up, size: {format_size(backed_up_size)}, {len(moved)} files moved')
             archived = target.get_archived()
             archived_size = sum(c.size for c in archived)
             log.info(f' -> {len(archived)} archived, size: {format_size(archived_size)}')
