@@ -86,3 +86,6 @@ def backup(
     if not dry_run:
         save_state(state, state_file)
     state.status()
+    if len(bundles):
+        # not everything could be backed up
+        exit(1)
