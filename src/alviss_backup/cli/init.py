@@ -93,7 +93,10 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: List
     existing_files.refresh()
     max_calculated_size = free + existing_files.calculate_actual_disk_used()
     print(f'Detected {max_calculated_size}B ({format_size(max_calculated_size)}) usable space')
-    size: int = typer.prompt("Override target size", default=target.size, type=int)
+    size_preset = max_calculated_size
+    if target.size and target.size > 0:
+        size_preset = target.size
+    size: int = typer.prompt("Override target size", default=size_preset, type=int)
     if size > max_calculated_size:
         print(
             f'Entered value of {format_size(size)} exceeds '
