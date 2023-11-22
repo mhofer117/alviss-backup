@@ -13,6 +13,8 @@ def sync_permissions(targets: List[BackupTarget], source_tree: Tree, dry_run: bo
         if not target.is_available():
             continue
         for node in target.all():
+            if node.path == "":
+                continue  # ignore root node
             if all(c.state != BackupState.BACKED_UP for c in target.all_files_below([node])):
                 continue
             source = source_tree.get(node.path)

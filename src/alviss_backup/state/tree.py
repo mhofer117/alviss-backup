@@ -147,8 +147,6 @@ class Tree:
     def all(self) -> List[TreeNode]:
         nodes: List[TreeNode] = []
         for node in self._nodes.values():
-            if node.path == "":
-                continue  # ignore root node
             if isinstance(node, TreeNode):
                 nodes.append(node)
             else:

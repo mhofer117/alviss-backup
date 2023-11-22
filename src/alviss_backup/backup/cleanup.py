@@ -30,6 +30,8 @@ def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool):
         for node in sorted(target.all_dirs(), key=lambda d: d.depth, reverse=True):
             if len(node.children) > 0:
                 continue
+            if node.path == "":
+                continue  # do not remove root path...
             log.debug(f'removing {node.path} in {target.name}')
             if not dry_run:
                 os.rmdir(os.path.join(target.root, node.path))
