@@ -4,13 +4,14 @@ import stat
 import sys
 from datetime import date, datetime
 from typing import Optional, List
+from alviss_backup.constants import archive_directory
 
 import typer
 from rich.table import Table, box
 from typing_extensions import Annotated
 
 import alviss_backup.logging
-from alviss_backup.state import State, init_state, DirNode, TreeNode
+from alviss_backup.state import State, init_state, DirNode, TreeNode, BackupTarget
 from alviss_backup.util import format_size
 from ._app import app, common_arg_state_file
 
@@ -21,74 +22,97 @@ if sys.platform != "win32":
 log = alviss_backup.logging.log
 
 
+def match(query: str, target: BackupTarget, root: Optional[DirNode] = None) -> List[TreeNode]:
+    query_parts = query.rstrip('/').split('/')
+    if not root:
+        root = target.get_dir('')
+    result: List[TreeNode] = []
+    if query_parts:
+        query_part = query_parts.pop(0)
+        if query_part == '':
+            return [root]
+        for node in target.children(root):
+            if fnmatch.fnmatch(os.path.basename(node.path), query_part):
+                if not query_parts:
+                    result.append(node)
+                elif isinstance(node, DirNode):
+                    result += match('/'.join(query_parts), target, node)
+    return result
+
+
+def ls_target(target: BackupTarget, query: str) -> dict:
+    matches: dict = {}
+    for node in match(query, target):
+        if node and isinstance(node, DirNode):
+            matches[node] = target.children(node)
+        else:
+            parent = target.parent(node.path)
+            if not matches.get(parent, None):
+                matches[parent] = []
+            matches[parent].append(node)
+    return matches
+
+
+def print_matches(matches: dict, target_name: str):
+    parent_dir: DirNode
+    target_matches: List[TreeNode]
+    for parent_dir, target_matches in matches.items():
+        path = parent_dir.path
+        if not path:
+            path = '.'
+        table = Table(
+            title=f'\n{path} ({target_name})',
+            title_justify='left',
+            caption=f'total {len(target_matches)}',
+            caption_justify='left',
+            box=box.SIMPLE,
+            show_header=False,
+            show_footer=False,
+            show_edge=False,
+            show_lines=False
+        )
+        for node in target_matches:
+            mtime = date.fromtimestamp(node.mtime)
+            year = mtime.year
+            if year == datetime.now().year:
+                year = mtime.strftime('%H:%M')
+            columns = [
+                stat.filemode(node.mode),
+            ]
+            if sys.platform != "win32":
+                columns += [
+                    getpwuid(node.uid).pw_name,
+                    getgrgid(node.gid).gr_name,
+                ]
+            columns += [
+                format_size(node.size_on_disk),
+                mtime.strftime('%b'),
+                mtime.strftime('%d'),
+                f'{year}',
+                os.path.basename(node.path),
+            ]
+            table.add_row(*columns)
+        alviss_backup.logging.stdout.print(table)
+
+
 @app.command()
 def ls(
     state_file: common_arg_state_file,
     query: Annotated[Optional[str], typer.Argument(
         help='Regex exclusions from archiving. matches will be deleted instead of archived!'
     )] = None,
+    include_archived: Annotated[bool, typer.Option("--include-archived")] = False,
 ):
+    state: State = init_state(state_file)
     if not query:
         query = '/'
 
-    query = query.strip('\'').replace('\\', '/')
-    state: State = init_state(state_file)
+    query = query.strip('\'').replace('\\', '/').lstrip('/')
     log.debug(f'Searching for {query}')
     for target in state.targets:
-        matches: dict = {}
-        if query.endswith('/'):
-            node = target.get(query.rstrip('/'))
-            if node and isinstance(node, DirNode):
-                matches[node] = target.children(node)
-        else:
-            node_dir = target.get_dir(os.path.dirname(query))
-            if not node_dir:
-                log.debug(f'{os.path.dirname(query)} not found in {target.name}')
-                continue
-            for node in target.children(node_dir):
-                if fnmatch.fnmatch(node.path, query):
-                    if node and isinstance(node, DirNode):
-                        matches[node] = target.children(node)
-                    else:
-                        if not matches.get(node_dir, None):
-                            matches[node_dir] = []
-                        matches[node_dir].append(node)
-        parent_dir: DirNode
-        target_matches: List[TreeNode]
-        for parent_dir, target_matches in matches.items():
-            path = parent_dir.path
-            if not path:
-                path = '.'
-            table = Table(
-                title=f'\n{path} ({target.name})',
-                title_justify='left',
-                caption=f'total {len(target_matches)}',
-                caption_justify='left',
-                box=box.SIMPLE,
-                show_header=False,
-                show_footer=False,
-                show_edge=False,
-                show_lines=False
+        matches = ls_target(target, query)
+        if include_archived:
+            matches.update(
+                ls_target(target, archive_directory + '/*/' + query)
             )
-            for node in target_matches:
-                mtime = date.fromtimestamp(node.mtime)
-                year = mtime.year
-                if year == datetime.now().year:
-                    year = mtime.strftime('%H:%M')
-                columns = [
-                    stat.filemode(node.mode),
-                ]
-                if sys.platform != "win32":
-                    columns += [
-                        getpwuid(node.uid).pw_name,
-                        getgrgid(node.gid).gr_name,
-                    ]
-                columns += [
-                    format_size(node.size_on_disk),
-                    mtime.strftime('%b'),
-                    mtime.strftime('%d'),
-                    f'{year}',
-                    os.path.basename(node.path),
-                ]
-                table.add_row(*columns)
-            alviss_backup.logging.stdout.print(table)
+        print_matches(matches, target.name)
