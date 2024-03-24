@@ -1,6 +1,7 @@
 import fnmatch
 import os
 import stat
+import sys
 from datetime import date, datetime
 from typing import Optional, List
 
@@ -12,6 +13,10 @@ import alviss_backup.logging
 from alviss_backup.state import State, init_state, DirNode, TreeNode
 from alviss_backup.util import format_size
 from ._app import app, common_arg_state_file
+
+if sys.platform != "win32":
+    from grp import getgrgid
+    from pwd import getpwuid
 
 log = alviss_backup.logging.log
 
@@ -70,14 +75,20 @@ def ls(
                 year = mtime.year
                 if year == datetime.now().year:
                     year = mtime.strftime('%H:%M')
-                table.add_row(
+                columns = [
                     stat.filemode(node.mode),
-                    node.uid,
-                    node.gid,
+                ]
+                if sys.platform != "win32":
+                    columns += [
+                        getpwuid(node.uid).pw_name,
+                        getgrgid(node.gid).gr_name,
+                    ]
+                columns += [
                     format_size(node.size_on_disk),
                     mtime.strftime('%b'),
                     mtime.strftime('%d'),
                     f'{year}',
                     os.path.basename(node.path),
-                )
+                ]
+                table.add_row(*columns)
             alviss_backup.logging.stdout.print(table)
