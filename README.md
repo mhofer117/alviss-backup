@@ -23,7 +23,9 @@ python3 src/alviss_backup/main.py
 * [x] make sure some space is available for the state file
 * [x] prevent out of space with many small files due to disk block size
 * [x] detect moves if possible, verify before moving
+* [x] ls targets
 * [ ] search/list targets
+* [ ] try to keep directories on one target (independent of depth)
 * [ ] restore, partial restore
 * [ ] tests
 * [ ] package and deploy to pip / docker registry
