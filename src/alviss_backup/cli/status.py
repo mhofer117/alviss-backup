@@ -14,3 +14,6 @@ def status(
     log.setLevel(logging.INFO)
     state.status()
     log.setLevel(old_loglevel)
+    for file in state.tree.all_files():
+        if file.state != BackupState.IGNORE and file.state != BackupState.BACKED_UP:
+            log.debug(f"{file.path} ({file.state}): {file.size} bytes, modified at {file.mtime}")
