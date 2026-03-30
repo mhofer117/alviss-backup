@@ -2,6 +2,7 @@ import logging
 
 from alviss_backup.logging import log
 from alviss_backup.state import init_state, BackupState
+from alviss_backup.util import format_size
 from ._app import app, common_arg_state_file
 
 
@@ -16,4 +17,4 @@ def status(
     log.setLevel(old_loglevel)
     for file in state.tree.all_files():
         if file.state != BackupState.IGNORE and file.state != BackupState.BACKED_UP:
-            log.debug(f"{file.path} ({file.state}): {file.size} bytes, modified at {file.mtime}")
+            log.debug(f"{file.state}: {file.path} ({format_size(file.size)})")

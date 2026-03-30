@@ -18,10 +18,16 @@ class BackupState(str, Enum):
     OBSOLETE = 'OBSOLETE'
     ARCHIVED = 'ARCHIVED'
 
+    def __str__(self):
+        return str(self.value)
+
 
 class NodeType(str, Enum):
     DIRECTORY = 'DIRECTORY'
     FILE = 'FILE'
+
+    def __str__(self):
+        return str(self.value)
 
 
 class TreeNode:
