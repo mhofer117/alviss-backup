@@ -25,8 +25,11 @@ python3 src/alviss_backup/main.py
 * [x] detect moves if possible, verify before moving
 * [x] ls targets
 * [ ] search/list targets
+* [ ] replace init assistant and possibly other runtime prompts with invidivual command line actionas and agruments
+* [ ] robust duplicate detection using hashes in addition to size and mtime?
 * [ ] try to keep directories on one target (independent of depth)
 * [ ] restore, partial restore
+    * [ ] allow providing a list of files to restore from a textfile (use-case mergerfs, would need a seperate script during backups to create the list for individual disks - not part of alviss but may provide a hint and example in the readme)
 * [ ] tests
 * [ ] package and deploy to pip / docker registry
-* [ ] publish
+* [ ] publish (pipeline)

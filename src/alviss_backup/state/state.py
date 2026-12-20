@@ -158,18 +158,21 @@ class State:
         state_file = f'{state_file_path.absolute()}'
         if os.path.isfile(state_file):
             log.info(f'loading state file {state_file}')
-            with open(state_file) as f:
-                state: State = json.load(f, object_hook=State.from_json)
-                if source_root_path:
-                    root = f'{source_root_path.absolute()}'
-                    if state.tree.root != root:
-                        typer.confirm(
-                            f'Root path has changed, are you sure you want to continue? (old path: {state.tree.root})',
-                            abort=True
-                        )
-                        state.tree.root = root
-                log.info(f'backup root directory is {state.tree.root}')
-                return state
+            try:
+                with open(state_file) as f:
+                    state: State = json.load(f, object_hook=State.from_json)
+            except (json.JSONDecodeError, TypeError) as error:
+                raise Exception(f'Invalid state file "{state_file}": {error}')
+            if source_root_path:
+                root = f'{source_root_path.absolute()}'
+                if state.tree.root != root:
+                    typer.confirm(
+                        f'Root path has changed, are you sure you want to continue? (old path: {state.tree.root})',
+                        abort=True
+                    )
+                    state.tree.root = root
+            log.info(f'backup root directory is {state.tree.root}')
+            return state
         else:
             log.info(f'creating state file {state_file}')
             if not source_root_path:

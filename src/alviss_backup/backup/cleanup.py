@@ -7,7 +7,7 @@ from alviss_backup.state import BackupTarget
 log = logging.getLogger("rich")
 
 
-def clean_old_files(targets: List[BackupTarget]):
+def clean_old_files(targets: List[BackupTarget], dry_run: bool = False):
     for target in targets:
         if not target.is_available():
             continue
@@ -23,7 +23,7 @@ def clean_old_files(targets: List[BackupTarget]):
                 target.remove_node(file)
 
 
-def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool):
+def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool = False):
     for target in targets:
         if not target.is_available():
             continue

@@ -1,9 +1,8 @@
 import logging
-import logging
 import os
 import sys
 from copy import copy
-from typing import Callable, List, Tuple
+from typing import Callable, List, Tuple, Optional
 
 from rich.console import Group as ConsoleGroup
 from rich.live import Live
@@ -73,11 +72,12 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
                 progress: Callable[[int], None] = lambda chunk: target_progress.update(files_task, advance=chunk)
                 if not dry_run:
                     # copy file, use 512 bytes up to 10MiB buffer size, depending on file size
-                    if _copy_file(src, dst, buffer_size=max(512, min(file.size, 10485760)), progress=progress):
-                        # copy timestamps
-                        os.utime(dst, (file.mtime, file.mtime))  # should be (atime, mtime), but I don't care about atime
-                        # copy permissions
-                        _set_permissions(dst, file.mode, file.uid, file.gid)
+                    if _copy_file(src, dst, file.size, buffer_size=max(512, min(file.size, 10485760)), progress=progress):
+                        if not os.path.islink(dst):
+                            # copy timestamps
+                            os.utime(dst, (file.mtime, file.mtime))  # should be (atime, mtime), but I don't care about atime
+                            # copy permissions
+                            _set_permissions(dst, file.mode, file.uid, file.gid)
                         # update states and add to target
                         original.state = BackupState.BACKED_UP
                         file.state = BackupState.BACKED_UP
@@ -88,18 +88,27 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
             task_progress.update(targets_task, advance=1)
 
 
-def _copy_file(src: str, dst: str, *, buffer_size: int = 4096, progress: Callable[[int], None] = None) -> bool:
+def _copy_file(src: str, dst: str, size: int, *, buffer_size: int = 4096, progress: Optional[Callable[[int], None]] = None) -> bool:
     if not os.path.isfile(src) and not os.path.islink(src):
         log.warning(f'not a file or symlink, skipping: {src}')
         return False
-    if os.path.isdir(dst):
+    if os.path.isdir(dst) and not os.path.islink(dst):
         if len(os.listdir(dst)) == 0:
             os.rmdir(dst)
         else:
             log.warning(f'dst is a directory with content, cannot copy file to: {dst}')
             return False
-    # copy content
-    # shutil.copyfile(src, dst, follow_symlinks=False)
+    if os.path.islink(dst):
+        os.unlink(dst)
+    if os.path.islink(src):
+        try:
+            os.symlink(os.readlink(src), dst)
+            if progress:
+                progress(size)
+            return True
+        except OSError as error:
+            log.error(f'could not copy symlink {src} to {dst}: {error}', exc_info=False)
+            return False
     try:
         with open(src, 'rb') as fin, open(dst, 'wb') as fout:
             while chunk := fin.read(buffer_size):
@@ -108,6 +117,12 @@ def _copy_file(src: str, dst: str, *, buffer_size: int = 4096, progress: Callabl
                     progress(len(chunk))
     except KeyboardInterrupt:
         log.error(f'copy interrupted, removing incomplete file {dst}')
-        os.remove(dst)
+        if os.path.exists(dst):
+            os.remove(dst)
         sys.exit(130)
+    except OSError as error:
+        log.error(f'copy failed for {src}: {error}', exc_info=False)
+        if os.path.exists(dst):
+            os.remove(dst)
+        return False
     return True

@@ -9,7 +9,7 @@ authors = [
 ]
 description = "Backup one big directory to multiple disks that can be unmounted when full"
 readme = "README.md"
-requires-python = ">=3.7"
+requires-python = ">=3.8"
 keywords = ["alviss", "backup"]
 license = {text = "MIT"}
 classifiers = [
@@ -17,7 +17,7 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 dependencies = [
-    'typer[all]',
+    'typer',
     'python-pidfile'
 ]
 dynamic = ["version"]

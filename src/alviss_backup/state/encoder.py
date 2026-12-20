@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import tempfile
 from json import JSONEncoder
 from pathlib import Path
 from typing import Optional
@@ -28,19 +29,34 @@ def save_state(state: State, state_file_path: Path):
     state_encoded = json.dumps(state, indent=None, cls=StateEncoder)
     state_file = f'{state_file_path.absolute()}'
     log.info(f'saving state file {state_file}')
-    with open(state_file, 'w') as f:
-        f.write(state_encoded)
+    _atomic_write(state_file, state_encoded)
     for target in state.targets:
         if not target.is_available():
             continue
         state_file = os.path.join(target.root, target_state_file)
         log.info(f'saving target state file {state_file}')
-        with open(state_file, 'w') as f:
-            f.write(state_encoded)
+        _atomic_write(state_file, state_encoded)
+
+
+def _atomic_write(path: str, content: str):
+    directory = os.path.dirname(path) or '.'
+    fd, temporary_path = tempfile.mkstemp(prefix='.alviss-', dir=directory, text=True)
+    try:
+        with os.fdopen(fd, 'w') as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary_path, path)
+    except BaseException:
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 class StateEncoder(JSONEncoder):
-    def default(self, obj):
+    def default(self, o):
         if isinstance(obj, State):
             return {'@type': obj.__class__.__name__, **obj.__dict__}
         if isinstance(obj, TreeNode) or isinstance(obj, BackupTarget) or isinstance(obj, Tree):
