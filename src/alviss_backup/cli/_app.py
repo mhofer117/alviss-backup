@@ -10,7 +10,7 @@ from alviss_backup.logging import log
 common_arg_state_file = Annotated[Path, typer.Argument(
     exists=False, file_okay=True, dir_okay=False, writable=True, readable=True, resolve_path=True
 )]
-common_arg_root = Annotated[Path, typer.Option(
+common_arg_root = Annotated[Optional[Path], typer.Option(
     exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
 )]
 common_arg_excludes = Annotated[Optional[List[str]], typer.Option(

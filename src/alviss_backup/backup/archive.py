@@ -3,7 +3,7 @@ import os
 import re
 import shutil
 from datetime import date
-from typing import List
+from typing import List, Optional
 
 from alviss_backup.constants import archive_directory
 from alviss_backup.state import BackupState, BackupTarget
@@ -12,8 +12,8 @@ from .paths import create_path_for_file
 log = logging.getLogger("rich")
 
 
-def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run: bool):
-    exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
+def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]], dry_run: bool):
+    exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes or []))
     for target in targets:
         if not target.is_available():
             continue
@@ -50,12 +50,13 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
 
         archive_root = os.path.join(target.root, archive_directory)
         if os.path.isdir(archive_root):
-            archives: List[str] = list(map(
-                lambda a: a.name,
+            archives: List[str] = [
+                a.name for a in
                 filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
-            ))
-            dailies: List[str] = list(
-                sorted(filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d-\d\d', a), archives), reverse=False)
+            ]
+            dailies: List[str] = sorted(
+                filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d-\d\d', a), archives),
+                reverse=False
             )
             # keep 7 dailies and move the remaining into monthlies
             for daily in dailies[:-7]:
@@ -66,13 +67,13 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
                     target,
                     dry_run
                 )
-                pass
-            archives: List[str] = list(map(
-                lambda a: a.name,
+            archives: List[str] = [
+                a.name for a in
                 filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
-            ))
-            monthlies: List[str] = list(
-                sorted(filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d', a), archives), reverse=False)
+            ]
+            monthlies: List[str] = sorted(
+                filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d', a), archives),
+                reverse=False
             )
             # keep 6 monthlies and move the remaining into yearlies
             for monthly in monthlies[:-6]:
@@ -83,8 +84,6 @@ def archive_old_files(targets: List[BackupTarget], excludes: List[str], dry_run:
                     target,
                     dry_run
                 )
-                pass
-            pass
 
 
 def _move_archive_into(from_archive, to_archive, target: BackupTarget, dry_run: bool):

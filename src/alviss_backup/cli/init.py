@@ -1,15 +1,15 @@
 import os
 import sys
 from pathlib import Path
+from pydantic import AfterValidator, Field
 from shutil import disk_usage
-from typing import List
+from typing import Annotated, List, Optional
 
-import click
 import typer
 
 from alviss_backup.state import State, BackupTarget, Tree, save_state, \
     init_state
-from alviss_backup.util import format_size
+from alviss_backup.util import format_size, PathValidator
 from ._app import app, common_arg_state_file, common_arg_root
 
 
@@ -25,18 +25,16 @@ def add_target(state: State, state_file: Path):
 
 def remove_target(state: State, state_file: Path):
     target_count: int = len(state.targets)
-    print(f' 0 Cancel / Abort')
+    print(" 0 Cancel / Abort")
     for index, target in enumerate(state.targets):
         print(f' {index + 1} {target.name}')
-    print(f'Warning: the state of the removed target will be lost!', file=sys.stderr)
-    click_choice = click.Choice([str(index + 1) for index in range(-1, target_count)])
-    selected: click.Choice = typer.prompt(
+    print("Warning: the state of the removed target will be lost!", file=sys.stderr)
+    selected: int = typer.prompt(
         "Select target to remove",
         "",
         show_choices=True,
-        type=click_choice
+        type=Annotated[int, Field(ge=0, le=target_count)]
     )
-    selected: int = int(selected)
     if selected != 0:
         state.targets.pop(int(selected) - 1)
         save_state(state, state_file)
@@ -47,14 +45,13 @@ def modify_target(state: State, state_file: Path):
     target_count: int = len(state.targets)
     for index, target in enumerate(state.targets):
         print(f' {index + 1} {target.name}')
-    click_choice = click.Choice([str(index + 1) for index in range(target_count)])
-    selected: click.Choice = typer.prompt(
+    selected: int = typer.prompt(
         "Select target to modify",
         "",
         show_choices=True,
-        type=click_choice
+        type=Annotated[int, Field(ge=1, le=target_count)]
     )
-    target = state.targets[int(selected) - 1]
+    target = state.targets[selected - 1]
     other_targets: List[BackupTarget] = list(filter(lambda t: t.name != target.name, state.targets))
     configure_target(target, state.tree.root, other_targets)
     save_state(state, state_file)
@@ -68,9 +65,16 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: List
             print(f'Name is already used for target at: "{other_target.root}"', file=sys.stderr)
             return configure_target(target, backup_root, other_targets)
     target.name = name
-    path: str = typer.prompt("Target path", default=target.root, type=click.types.Path(
-        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
-    ))
+    path: Path = typer.prompt(
+        "Target path",
+        default=target.root,
+        type=Annotated[
+            Path,
+            AfterValidator(PathValidator(
+                exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+            ).validate),
+        ]
+    )
     try:
         common_path = os.path.commonpath([backup_root, path])
     except ValueError:
@@ -86,10 +90,10 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: List
         if common_path == other_target.root or common_path == path:
             print(f'Existing target path overlap at: "{common_path}"', file=sys.stderr)
             return configure_target(target, backup_root, other_targets)
-    target.root = path
+    target.root = str(path.absolute())
     print(f'Calculating total size of {path}')
-    total, used, free = disk_usage(path)
-    existing_files = Tree(path, [])
+    _total, _used, free = disk_usage(path)
+    existing_files = Tree(str(path), [])
     existing_files.refresh()
     max_calculated_size = free + existing_files.calculate_actual_disk_used()
     print(f'Detected {max_calculated_size}B ({format_size(max_calculated_size)}) usable space')
@@ -113,18 +117,17 @@ def root_action(state: State, state_file: Path):
     print(' 2 Modify target')
     print(' 3 Remove target')
     print(' 4 Finish / Exit')
-    click_choice = click.Choice(['1', '2', '3', '4'])
-    action: click.Choice = typer.prompt(
+    action: int = typer.prompt(
         "What would you like to do?",
         "4",
         show_choices=True,
-        type=click_choice
+        type=Annotated[int, Field(ge=1, le=4)]
     )
-    if action == "1":
+    if action == 1:
         add_target(state, state_file)
-    elif action == "2":
+    elif action == 2:
         modify_target(state, state_file)
-    elif action == "3":
+    elif action == 3:
         remove_target(state, state_file)
 
 

@@ -5,13 +5,13 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional
+from pydantic import AfterValidator
+from typing import Annotated, List, Optional
 
-import click
 import typer
 
 from alviss_backup.constants import archive_directory, target_state_file
-from alviss_backup.util import format_size
+from alviss_backup.util import format_size, PathValidator
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
 
@@ -63,7 +63,7 @@ class State:
         # detect IGNORED/ARCHIVED/BACKED_UP, otherwise mark as OBSOLETE and set removed_at
         for target in self.targets:
             for node in target.all_files():
-                current_item: FileNode = self.tree.get_file(node.path)
+                current_item: FileNode | None = self.tree.get_file(node.path)
                 # do not verify MOVED state here, shall be re-calculated later
                 if any(pattern.search(node.path) for pattern in exclude_patterns):
                     log.debug(f"ignoring target file {node.path}")
@@ -86,8 +86,7 @@ class State:
         ))
         obsolete: List[FileNode] = []
         for target in self.targets:
-            for node in target.get_obsolete():
-                obsolete.append(node)
+            obsolete.extend(target.get_obsolete())
         obsolete_hashmap: dict = {}
         for node in obsolete:
             hashed = f'{node.size}-{node.mtime}'
@@ -174,9 +173,11 @@ class State:
         else:
             log.info(f'creating state file {state_file}')
             if not source_root_path:
-                source_root_path = typer.prompt("Please enter root path to back up", type=click.types.Path(
-                    exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
-                ))
+                source_root_path = typer.prompt("Please enter root path to back up", type=Annotated[
+                    Path, AfterValidator(PathValidator(
+                        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+                    ).validate),
+                ])
             root = f'{source_root_path.absolute()}'
             state: State = State(Tree(root, []), [])
             log.info(f'backup root directory is {state.tree.root}')

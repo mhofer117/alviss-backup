@@ -1,6 +1,7 @@
 import logging
 
-from rich.logging import RichHandler, Console
+from rich.console import Console
+from rich.logging import RichHandler
 
 stdout: Console = Console(stderr=False)
 stderr: Console = Console(stderr=True)
