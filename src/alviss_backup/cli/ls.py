@@ -3,12 +3,11 @@ import os
 import stat
 import sys
 from datetime import date, datetime
-from typing import Optional, List
+from typing import Annotated, Optional, List
 from alviss_backup.constants import archive_directory
 
 import typer
 from rich.table import Table, box
-from typing_extensions import Annotated
 
 import alviss_backup.logging
 from alviss_backup.state import State, init_state, DirNode, TreeNode, BackupTarget
@@ -24,14 +23,15 @@ log = alviss_backup.logging.log
 
 def match(query: str, target: BackupTarget, root: Optional[DirNode] = None) -> List[TreeNode]:
     query_parts = query.rstrip('/').split('/')
-    if not root:
-        root = target.get_dir('')
+    start_node: DirNode | None = root if root else target.get_dir('')
+    if not start_node:
+        raise Exception("Root directory not found in target")
     result: List[TreeNode] = []
     if query_parts:
         query_part = query_parts.pop(0)
         if query_part == '':
-            return [root]
-        for node in target.children(root):
+            return [start_node]
+        for node in target.children(start_node):
             if fnmatch.fnmatch(os.path.basename(node.path), query_part):
                 if not query_parts:
                     result.append(node)
@@ -79,13 +79,13 @@ def print_matches(matches: dict, target_name: str):
             columns = [
                 stat.filemode(node.mode),
             ]
-            if sys.platform != "win32":
+            if sys.platform != "win32" and node.uid and node.gid:
                 columns += [
                     getpwuid(node.uid).pw_name,
                     getgrgid(node.gid).gr_name,
                 ]
             columns += [
-                format_size(node.size_on_disk),
+                format_size(node.size_on_disk or 0),
                 mtime.strftime('%b'),
                 mtime.strftime('%d'),
                 f'{year}',

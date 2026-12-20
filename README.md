@@ -1,12 +1,9 @@
 # alvíss-backup
 
+## development
+requires [uv](https://docs.astral.sh/uv/)
 ````
-# for development
-pip install --editable .
-# then run
-python3 -m alviss_backup
-# or
-python3 src/alviss_backup/main.py
+uv sync
 ````
 
 # Planned features

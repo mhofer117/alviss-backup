@@ -1,9 +1,8 @@
 import logging
 from pathlib import Path
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
 import typer
-from typing_extensions import Annotated
 
 from alviss_backup.logging import log
 

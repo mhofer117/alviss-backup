@@ -1,14 +1,11 @@
 from enum import Enum
-from typing import List, Optional, Tuple
+from typing import Annotated, List, Optional, Tuple
 
 import typer
-from typing_extensions import Annotated
 
 import alviss_backup.backup
-from alviss_backup.state import BackupTarget, BackupState, save_state, \
-    init_state
-from ._app import app, common_arg_state_file, common_arg_root, \
-    common_arg_excludes
+from alviss_backup.state import BackupTarget, BackupState, FileNode, save_state, init_state
+from ._app import app, common_arg_state_file, common_arg_root, common_arg_excludes
 
 
 class BundleSort(str, Enum):
@@ -70,15 +67,15 @@ def backup(
             not_backed_up
         ))
     else:
-        bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree, bundle_depth)
+        _bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree, bundle_depth)
         if bundle_sort is not None:
-            bundles = bundles.sorted_by_age_asc()
+            bundles = _bundles.sorted_by_age_asc()
             if bundle_sort == BundleSort.sorted_by_age_asc:
                 pass
             elif bundle_sort == BundleSort.sorted_by_age_desc:
                 bundles.reverse()
         else:
-            bundles = bundles.all()
+            bundles = _bundles.all()
     files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = alviss_backup.backup.plan_bundles(state.targets, bundles)
     alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)
     alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)

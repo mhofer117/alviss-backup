@@ -1,26 +1,24 @@
-[build-system]
-requires = ["setuptools", "setuptools-scm"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "alviss-backup"
-authors = [
-    {name = "Marcel Hofer", email = "m.hofer117@gmail.com"},
-]
+version = "0.1.0"
 description = "Backup one big directory to multiple disks that can be unmounted when full"
 readme = "README.md"
-requires-python = ">=3.8"
+authors = [
+    { name = "Marcel Hofer", email = "3976393+mhofer117@users.noreply.github.com" }
+]
+requires-python = ">=3.11"
 keywords = ["alviss", "backup"]
 license = {text = "MIT"}
-classifiers = [
-    "Programming Language :: Python :: 3",
-    "Operating System :: OS Independent",
-]
 dependencies = [
-    'typer',
-    'python-pidfile'
+    "pydantic>=2.14.4",
+    "python-pidfile>=3.1.1",
+    "rich>=15.0.0",
+    "typer>=0.29.5",
 ]
-dynamic = ["version"]
 
 [project.scripts]
 alviss-backup = "alviss_backup.main:cli"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"

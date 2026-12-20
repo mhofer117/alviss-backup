@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from pydantic import AfterValidator, Field
 from shutil import disk_usage
-from typing import Annotated, List, Optional
+from typing import Annotated, List
 
 import typer
 

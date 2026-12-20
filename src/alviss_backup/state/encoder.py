@@ -57,8 +57,8 @@ def _atomic_write(path: str, content: str):
 
 class StateEncoder(JSONEncoder):
     def default(self, o):
-        if isinstance(obj, State):
-            return {'@type': obj.__class__.__name__, **obj.__dict__}
-        if isinstance(obj, TreeNode) or isinstance(obj, BackupTarget) or isinstance(obj, Tree):
-            return obj.__dict__
-        return json.JSONEncoder.default(self, obj)
+        if isinstance(o, State):
+            return {'@type': o.__class__.__name__, **o.__dict__}
+        if isinstance(o, TreeNode) or isinstance(o, BackupTarget) or isinstance(o, Tree):
+            return o.__dict__
+        return json.JSONEncoder.default(self, o)

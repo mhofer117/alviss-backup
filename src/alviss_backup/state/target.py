@@ -34,7 +34,7 @@ class BackupTarget(Tree):
         return os.path.exists(os.path.join(self.root, target_state_file))
 
     def touch_state_file(self):
-        with open(os.path.join(self.root, target_state_file), 'w') as f:
+        with open(os.path.join(self.root, target_state_file), 'w') as _f:
             pass
 
     def refresh(self):
