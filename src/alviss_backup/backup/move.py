@@ -2,6 +2,7 @@ import filecmp
 import logging
 import os
 import shutil
+import time
 from typing import List
 
 from alviss_backup.state import Tree, BackupState, BackupTarget
@@ -25,13 +26,15 @@ def perform_moves(targets: List[BackupTarget], source_tree: Tree, dry_run: bool)
                 if not original:
                     log.warning(f"source file not found in tree: {file.moved_to}")
                     continue
-                source_original_path = os.path.join(source_tree.root, file.moved_to)
+                source_path = os.path.join(source_tree.root, file.moved_to)
                 log.debug(f'moving file from "{file.path}" to "{file.moved_to}" in "{target.name}"')
                 target_old_path = os.path.join(target.root, file.path)
-                if not filecmp.cmp(source_original_path, target_old_path, shallow=False):
+                if not filecmp.cmp(source_path, target_old_path, shallow=False):
                     log.info(f"file does not match source, not moving: {file.path} to {file.moved_to} in {target.name}")
                     file.state = BackupState.OBSOLETE
+                    file.removed_at = time.time()
                     file.moved_to = None
+                    original.state = BackupState.NOT_BACKED_UP
                     continue
                 target_new_path = os.path.join(target.root, file.moved_to)
                 if not dry_run:

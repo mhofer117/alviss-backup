@@ -53,7 +53,7 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
             node = DirNode(
                 path,
                 depth=len(Path(path).parents) - 1, size=source.size, mtime=source.mtime, mode=source.mode, uid=source.uid,
-                gid=source.gid, size_on_disk=None,
+                gid=source.gid, _size_on_disk=None,
                 children=[]
             )
             target.add_node(node)

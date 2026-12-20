@@ -76,8 +76,10 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
                         if not os.path.islink(dst):
                             # copy timestamps
                             os.utime(dst, (file.mtime, file.mtime))  # should be (atime, mtime), but I don't care about atime
-                            # copy permissions
-                            _set_permissions(dst, file.mode, file.uid, file.gid)
+                        elif os.utime in os.supports_follow_symlinks:
+                            os.utime(dst, (file.mtime, file.mtime), follow_symlinks=False)
+                        # copy permissions
+                        _set_permissions(dst, file.mode, file.uid, file.gid)
                         # update states and add to target
                         original.state = BackupState.BACKED_UP
                         file.state = BackupState.BACKED_UP

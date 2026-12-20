@@ -2,7 +2,7 @@ import logging
 import os
 from typing import List
 
-from alviss_backup.constants import archive_directory
+from alviss_backup.constants import archive_directory, mtime_tolerance
 from alviss_backup.state import Tree, BackupTarget
 
 log = logging.getLogger("rich")
@@ -44,7 +44,7 @@ def sync_directory_times_from_source(targets: List[BackupTarget], source_tree: T
             if not source:
                 log.warning(f"source not found in tree: {node.path}")
                 continue
-            if node.mtime != source.mtime:
+            if abs(node.mtime - source.mtime) > mtime_tolerance:
                 log.debug(f'updating mtime of {node.path} in {target.name}')
                 dst = os.path.join(target.root, node.path)
                 if not dry_run:

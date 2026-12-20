@@ -1,9 +1,10 @@
 import logging
 import os
+import uuid
 from pathlib import Path
-from typing import List, Set
+from typing import List, Optional, Set
 
-from alviss_backup.constants import target_state_file
+from alviss_backup.constants import target_state_file, target_id_file
 from alviss_backup.util import disk_block_size, size_on_disk
 from .tree import Tree, TreeNode, FileNode, BackupState
 
@@ -13,9 +14,10 @@ log = logging.getLogger("rich")
 class BackupTarget(Tree):
     def __init__(
         self, name: str, root: str, size: int, nodes: List[TreeNode],
-        reserved_size: int = 0, used_size: int = 0, block_size: int = 0
+        reserved_size: int = 0, used_size: int = 0, block_size: int = 0, _id: Optional[str] = None
     ):
         super().__init__(root, nodes)
+        self.id: str = uuid.uuid4().hex if _id is None else _id
         self.name: str = name
         self.size: int = size
         self.used_size: int = used_size
@@ -32,12 +34,25 @@ class BackupTarget(Tree):
         del self._nodes[node.path]
 
     def is_available(self) -> bool:
-        return os.path.exists(os.path.join(self.root, target_state_file))
+        return self._check_identity()
+
+    def _check_identity(self) -> bool:
+        if not os.path.exists(os.path.join(self.root, target_state_file)):
+            return False
+        try:
+            with open(os.path.join(self.root, target_id_file)) as f:
+                if self.id and f.read().strip() == self.id:
+                    return True
+        except OSError:
+            pass
+        log.warning(f'target {self.name} at {self.root} has a different identity, treating as offline')
+        return False
 
     def touch_state_file(self):
         with open(os.path.join(self.root, target_state_file), 'w') as _f:
             # file has been toched by open call
             pass
+        BackupTarget._write_id_file(self.root, self.id)
 
     def refresh(self):
         if not self.is_available():
@@ -65,14 +80,14 @@ class BackupTarget(Tree):
     def add_node(self, node: TreeNode):
         parent = self.parent(node.path)
         if not parent:
-            raise Exception(f"File in target without parent directory: {node.path}")
+            raise ValueError(f"File in target without parent directory: {node.path}")
         if self.get(node.path):
-            raise Exception(f"File already exists in target: {node.path}")
+            raise ValueError(f"File already exists in target: {node.path}")
         parent.children.append(os.path.basename(node.path))
         # mark directory so mtime will be re-set after copy operations finished
         self.dirs_pending_mtime.add(parent.path)
         absolute_path = os.path.join(self.root, node.path)
-        os_stat = os.stat(absolute_path)
+        os_stat = os.stat(absolute_path, follow_symlinks=False)
         node.size_on_disk = size_on_disk(absolute_path, os_stat)
         self.used_size += node.get_size_on_disk()
         self._add(node)
@@ -80,7 +95,7 @@ class BackupTarget(Tree):
     def remove_node(self, node: TreeNode):
         parent = self.parent(node.path)
         if not parent:
-            raise Exception(f"File in target without parent directory: {node.path}")
+            raise ValueError(f"File in target without parent directory: {node.path}")
         basename = os.path.basename(node.path)
         if basename in parent.children:
             parent.children.remove(basename)
@@ -95,7 +110,7 @@ class BackupTarget(Tree):
         if existing and replace:
             self.remove_node(existing)
         elif existing:
-            raise Exception(f"Move to existing file: {new_path}")
+            raise ValueError(f"Move to existing file: {new_path}")
         file.path = new_path
         file.depth = len(Path(new_path).parents) - 1
         self.add_node(file)
@@ -131,10 +146,28 @@ class BackupTarget(Tree):
 
     @staticmethod
     def from_json(json_dct):
+        root, target_id = json_dct['root'], json_dct.get('id')
+        if not target_id:
+            # legacy target: adopt the disk only if it holds a state file but no id file yet
+            target_id = ''
+            if os.path.exists(os.path.join(root, target_state_file)) \
+                    and not os.path.exists(os.path.join(root, target_id_file)):
+                new_id = uuid.uuid4().hex
+                log.info(f'assigning id to legacy target {json_dct["name"]} at {root}')
+                try:
+                    _write_id_file(root, new_id)
+                    target_id = new_id
+                except OSError as error:
+                    log.warning(f'could not write id file to target {json_dct["name"]} at {root}: {error}')
         nodes: List[TreeNode] = []
         for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))
         return BackupTarget(
-            json_dct['name'], json_dct['root'], json_dct['size'], nodes,
-            json_dct.get('reserved_size', 0), json_dct.get('used_size', 0), json_dct.get('block_size', 0)
+            json_dct['name'], root, json_dct['size'], nodes,
+            json_dct.get('reserved_size', 0), json_dct.get('used_size', 0), json_dct.get('block_size', 0), target_id
         )
+
+    @staticmethod
+    def _write_id_file(root: str, target_id: str):
+        with open(os.path.join(root, target_id_file), 'w') as f:
+            f.write(target_id)

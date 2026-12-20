@@ -10,7 +10,7 @@ from typing import Annotated, List, Optional
 
 import typer
 
-from alviss_backup.constants import archive_directory, target_state_file
+from alviss_backup.constants import archive_directory, target_state_file, target_id_file
 from alviss_backup.util import format_size, PathValidator
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
@@ -72,6 +72,7 @@ class State:
         if not excludes:
             excludes = []
         excludes.append(f'^{re.escape(target_state_file)}$')
+        excludes.append(f'^{re.escape(target_id_file)}$')
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         # mark source tree files as IGNORED or NOT_BACKED_UP
         for file in self.tree.all_files():
@@ -109,28 +110,26 @@ class State:
             obsolete.extend(target.get_obsolete())
         obsolete_hashmap: dict = {}
         for node in obsolete:
-            hashed = f'{node.size}-{node.mtime}'
-            if not obsolete_hashmap.get(hashed, None):
-                obsolete_hashmap[hashed] = []
-            obsolete_hashmap[hashed].append(node)
+            obsolete_hashmap.setdefault(node.size, []).append(node)
         not_backed_up_hashmap: dict = {}
         for node in not_backed_up:
-            hashed = f'{node.size}-{node.mtime}'
-            if not not_backed_up_hashmap.get(hashed, None):
-                not_backed_up_hashmap[hashed] = []
-            not_backed_up_hashmap[hashed].append(node)
-        obsolete_nodes: List[FileNode]  # type hint
-        for hashed, obsolete_nodes in obsolete_hashmap.items():
-            if hashed in not_backed_up_hashmap:
-                pendants: List[FileNode] = not_backed_up_hashmap[hashed]
-                if len(pendants) == len(obsolete_nodes):
-                    moved_node: FileNode  # type hint
-                    for i, moved_node in enumerate(obsolete_nodes):
-                        moved_node.moved_to = pendants[i].path
-                        moved_node.state = BackupState.MOVED
-                        moved_node.removed_at = None
-                        # also mark original node as backed up
-                        pendants[i].state = BackupState.BACKED_UP
+            not_backed_up_hashmap.setdefault(node.size, []).append(node)
+        for size, obsolete_nodes in obsolete_hashmap.items():
+            pendants: List[FileNode] = not_backed_up_hashmap.get(size, [])
+            for moved_node in obsolete_nodes:
+                # only pair unambiguous matches (mtimes may differ within tolerance)
+                candidates = [p for p in pendants if moved_node.size_mtime_equals(p)]
+                if len(candidates) != 1:
+                    continue
+                pendant = candidates[0]
+                if sum(1 for o in obsolete_nodes if o.size_mtime_equals(pendant)) != 1:
+                    # more than one possible match in obsolete nodes...
+                    continue
+                moved_node.moved_to = pendant.path
+                moved_node.state = BackupState.MOVED
+                moved_node.removed_at = None
+                # also mark original node as backed up
+                pendant.state = BackupState.BACKED_UP
 
     def status(self):
         self.check_available()
@@ -182,7 +181,7 @@ class State:
                 with open(state_file) as f:
                     state: State = json.load(f, object_hook=State.from_json)
             except (json.JSONDecodeError, TypeError) as error:
-                raise Exception(f'Invalid state file "{state_file}": {error}')
+                raise ValueError(f'Invalid state file "{state_file}": {error}')
             if source_root_path:
                 root = f'{source_root_path.absolute()}'
                 if state.tree.root != root:
@@ -198,7 +197,7 @@ class State:
             if not source_root_path:
                 source_root_path = typer.prompt("Please enter root path to back up", type=Annotated[
                     Path, AfterValidator(PathValidator(
-                        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+                        exists=True, file_okay=False, dir_okay=True, writable=False, readable=True, resolve_path=True
                     ).validate),
                 ])
             root = f'{source_root_path.absolute()}'
@@ -211,5 +210,10 @@ class State:
         if '@type' in json_dct and json_dct['@type'] == 'State':
             tree = Tree.from_json(json_dct['tree'])
             targets = list(map(BackupTarget.from_json, json_dct['targets']))
-            return State(tree, targets, json_dct['timestamp'])
+            version = json_dct.get('version', 1)
+            if version > 1:
+                raise ValueError(f'state file version {version} is newer than supported version 1')
+            state = State(tree, targets, json_dct['timestamp'])
+            state.magic_files = json_dct.get('magic_files', [])
+            return state
         return json_dct

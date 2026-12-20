@@ -53,7 +53,10 @@ def modify_target(state: State, state_file: Path):
     )
     target = state.targets[selected - 1]
     other_targets: List[BackupTarget] = list(filter(lambda t: t.name != target.name, state.targets))
+    old_root = target.root
     configure_target(target, state.tree.root, other_targets)
+    if target.root != old_root:
+        target.touch_state_file()  # write state and id file to the new location
     save_state(state, state_file)
     root_action(state, state_file)
 

@@ -7,6 +7,8 @@ from alviss_backup.state import Tree, BackupTarget
 
 log = logging.getLogger("rich")
 
+_permission_error_logged = False
+
 
 def sync_permissions(targets: List[BackupTarget], source_tree: Tree, dry_run: bool):
     for target in targets:
@@ -40,13 +42,23 @@ def _set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int]
     try:
         # copy mode (as far as possible)
         os.chmod(dst, stat.S_IMODE(mode), follow_symlinks=follow_symlinks)
-    except NotImplementedError:
-        # chmod not supported for symlinks on this platform, ignore
-        pass
-    if getattr(os, 'chown', False) and (uid or gid):
+    except OSError as e:
+        _log_permission_error(dst, e)
+    if getattr(os, 'chown', False) and (uid is not None or gid is not None):
         # copy ownership if possible
         if uid is None:
-            uid = -1
+            uid = -1  # leave unchanged
         if gid is None:
-            gid = -1
-        os.chown(dst, uid, gid, follow_symlinks=False)
+            gid = -1  # leave unchanged
+        try:
+            os.chown(dst, uid, gid, follow_symlinks=False)
+        except OSError as e:
+            _log_permission_error(dst, e)
+
+
+def _log_permission_error(dst: str, e: OSError):
+    # only warn once per process to avoid spam on filesystems without permission support
+    global _permission_error_logged
+    level = logging.DEBUG if _permission_error_logged else logging.WARNING
+    _permission_error_logged = True
+    log.log(level, f'could not set permissions of "{dst}": {e}')

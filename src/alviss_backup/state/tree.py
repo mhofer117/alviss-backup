@@ -5,6 +5,7 @@ import stat
 from enum import Enum
 from typing import List, Optional
 
+from alviss_backup.constants import mtime_tolerance
 from alviss_backup.util import size_on_disk
 
 log = logging.getLogger("rich")
@@ -33,19 +34,18 @@ class NodeType(str, Enum):
 class TreeNode:
     def __init__(
         self,
-        type: NodeType, path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], size_on_disk: Optional[int]
+        _type: NodeType, path: str, *,
+        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int]
     ):
-        self.type: NodeType = type
+        self.type: NodeType = _type
         self.path: str = path
-        # self.mtime = str(datetime.datetime.utcfromtimestamp(mtime))
         self.depth: int = depth
         self.size: int = size
         self.mtime: float = mtime
         self.mode: int = mode
         self.uid: Optional[int] = uid
         self.gid: Optional[int] = gid
-        self.size_on_disk: Optional[int] = size_on_disk
+        self.size_on_disk: Optional[int] = _size_on_disk
 
     def get_size_on_disk(self):
         if self.size_on_disk and self.size_on_disk > 0:
@@ -59,19 +59,19 @@ class TreeNode:
 
     @staticmethod
     def from_json(json_dct: dict):
-        path: str = json_dct.get('path', None)
-        depth: int = json_dct.get('depth', None)
-        size: int = json_dct.get('size', None)
-        mtime: float = json_dct.get('mtime', None)
-        mode: int = json_dct.get('mode', None)
-        uid: int = json_dct.get('uid', None)
-        gid: int = json_dct.get('gid', None)
-        size_on_disk: int = json_dct.get('size_on_disk', None)
+        path: str = json_dct['path']
+        depth: int = json_dct['depth']
+        size: int = json_dct['size']
+        mtime: float = json_dct['mtime']
+        mode: int = json_dct['mode']
+        uid: int | None = json_dct.get('uid', None)
+        gid: int | None = json_dct.get('gid', None)
+        _size_on_disk: int | None = json_dct.get('size_on_disk', None)
         if json_dct['type'] == NodeType.DIRECTORY:
             children: List[str] = json_dct.get('children', [])
             return DirNode(
                 path,
-                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, size_on_disk=size_on_disk,
+                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk,
                 children=children
             )
         if json_dct['type'] == NodeType.FILE:
@@ -80,7 +80,7 @@ class TreeNode:
             moved_to: Optional[str] = json_dct.get('moved_to', None)
             return FileNode(
                 path,
-                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, size_on_disk=size_on_disk,
+                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk,
                 state=BackupState(state), removed_at=removed_at, moved_to=moved_to
             )
         raise TypeError(f'JSON dictionary {json_dct} cannot be deserialized into TreeNode')
@@ -99,13 +99,13 @@ class DirNode(TreeNode):
     def __init__(
         self,
         path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], size_on_disk: Optional[int],
+        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int],
         children: List[str]
     ):
         self.children: List[str] = children
         TreeNode.__init__(
             self, NodeType.DIRECTORY, path,
-            depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, size_on_disk=size_on_disk
+            depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk
         )
 
     def equals(self, other: object):
@@ -117,7 +117,7 @@ class FileNode(TreeNode):
     def __init__(
         self,
         path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], size_on_disk: Optional[int],
+        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int],
         state: BackupState = BackupState.NOT_BACKED_UP, removed_at: Optional[float] = None, moved_to: Optional[str] = None,
     ):
         self.state: BackupState = state
@@ -125,7 +125,7 @@ class FileNode(TreeNode):
         self.moved_to: Optional[str] = moved_to
         TreeNode.__init__(
             self, NodeType.FILE, path,
-            depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, size_on_disk=size_on_disk
+            depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk
         )
 
     def equals(self, other: object):
@@ -134,7 +134,7 @@ class FileNode(TreeNode):
 
     def size_mtime_equals(self, other: object):
         return isinstance(other, FileNode) and \
-            self.mtime == other.mtime and self.size == other.size
+            abs(self.mtime - other.mtime) <= mtime_tolerance and self.size == other.size
 
 
 class Tree:
@@ -198,7 +198,7 @@ class Tree:
         for child in node.children:
             child_found = self.get(os.path.join(node.path, child))
             if not child_found:
-                raise Exception(f"Could not find child '{child}' in '{node.path}'")
+                raise ValueError(f"Could not find child '{child}' in '{node.path}'")
             children.append(child_found)
         return children
 
@@ -247,17 +247,17 @@ class Tree:
             gid: int = entry_stat.st_gid
         if is_dir:
             children: List[TreeNode] = Tree._walk_dir(path, from_root=relpath, depth=depth + 1)
-            direct_children: List[str] = list(filter(lambda c: c.depth == depth + 1, children))
+            direct_children: List[TreeNode] = list(filter(lambda c: c.depth == depth + 1, children))
             nodes.append(DirNode(
                 relpath,
-                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, size_on_disk=calculated_size_on_disk,
-                children=list(map(lambda c: os.path.basename(c.path), direct_children))
+                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=calculated_size_on_disk,
+                children=[os.path.basename(c.path) for c in direct_children]
             ))
             nodes.extend(children)
         else:
             nodes.append(FileNode(
                 relpath,
-                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, size_on_disk=calculated_size_on_disk,
+                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=calculated_size_on_disk,
             ))
         return nodes
 
