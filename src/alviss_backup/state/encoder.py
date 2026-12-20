@@ -59,6 +59,8 @@ class StateEncoder(JSONEncoder):
     def default(self, o):
         if isinstance(o, State):
             return {'@type': o.__class__.__name__, **o.__dict__}
-        if isinstance(o, TreeNode) or isinstance(o, BackupTarget) or isinstance(o, Tree):
+        if isinstance(o, BackupTarget):
+            return {k: v for k, v in o.__dict__.items() if k != 'dirs_pending_mtime'}
+        if isinstance(o, TreeNode) or isinstance(o, Tree):
             return o.__dict__
         return json.JSONEncoder.default(self, o)

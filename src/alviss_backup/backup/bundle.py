@@ -1,5 +1,5 @@
 import logging
-from typing import List, Tuple
+from typing import List, Tuple, Optional
 
 from alviss_backup.state import BackupTarget, BackupState, Tree, TreeNode, \
     FileNode, DirNode
@@ -40,17 +40,17 @@ class BackupBundles(dict):
                 bundles.append(bundle)
         return bundles
 
-    def get(self, path: str) -> TreeNode:
-        return self[path]
-
     def sorted_by_age_asc(self) -> List[BackupBundle]:
         # prioritize bundles with the oldest files
         return sorted(self.all(), key=lambda bundle: bundle.oldest_age())
 
     @staticmethod
     def from_tree(tree: Tree, max_depth):
+        root = tree.get_dir("")
+        if root is None:
+            raise ValueError(f'Root directory not found in tree for {tree.root}')
         return BackupBundles(
-            BackupBundles._bundle_files([tree.get_dir("")], tree, -1, max_depth)
+            BackupBundles._bundle_files([root], tree, -1, max_depth)
         )
 
     @staticmethod
@@ -72,20 +72,22 @@ class BackupBundles(dict):
 
 
 def plan_bundles(targets: List[BackupTarget], bundles: List[BackupBundle]) -> List[Tuple[BackupTarget, List[FileNode]]]:
-    files_for_targets: List[(BackupTarget, List[FileNode])] = []
+    files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = []
     for target in targets:
         if not target.is_available():
             continue
         target_files: List[FileNode] = []
         planned_size = 0
-        for bundle in bundles.copy():  # bundles list must be copied, so we can remove elements during iteration
+        remaining: List[BackupBundle] = []
+        for bundle in bundles:
             bundle_files = bundle.get_files_for_backup()
             bundle_size = sum(file.calculate_size_on_disk(target.block_size) for file in bundle_files)
             if bundle_size > (target.size - target.used_size - target.reserved_size - planned_size):
+                remaining.append(bundle)
                 continue
             planned_size += bundle_size
             target_files.extend(bundle_files)
-            bundles.remove(bundle)
+        bundles[:] = remaining  # only leave remaining left in the bundle list
         if len(target_files) > 0:
             files_for_targets.append((target, target_files))
     if len(bundles):

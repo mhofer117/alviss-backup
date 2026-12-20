@@ -16,7 +16,9 @@ def create_path_for_file(
 ):
     if target_archive_prefix:
         # create archive path with permissions/ownership of source_tree root directory
-        root: DirNode = source_tree.get_dir("")
+        root: DirNode | None = source_tree.get_dir("")
+        if not root:
+            raise ValueError("Source tree root directory not found")
         parents: List[str] = _extract_directories_from_path(target_archive_prefix, True)
         while parents:
             _create_path(parents.pop(), target, root, dry_run)
@@ -30,8 +32,12 @@ def create_path_for_file(
         if source_archive_prefix:
             source_path = os.path.join(source_archive_prefix, path)
             source = source_tree.get_dir(source_path)
+            if not source:
+                raise ValueError(f"Source directory not found for path: {source_path}")
         else:
             source = source_tree.get_dir(path)
+            if not source:
+                raise ValueError(f"Source directory not found for path: {path}")
         if target_archive_prefix:
             path = os.path.join(target_archive_prefix, path)
         _create_path(path, target, source, dry_run)
@@ -51,7 +57,7 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
                 children=[]
             )
             target.add_node(node)
-            target.dirs_pending_mtime.append(node.path)
+            target.dirs_pending_mtime.add(node.path)
     elif not existing.permissions_equal(source):
         if not dry_run:
             existing.mtime = source.mtime
@@ -59,7 +65,7 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
             existing.uid = source.uid
             existing.gid = source.gid
             _set_permissions(dst, source.mode, source.uid, source.gid)
-        target.dirs_pending_mtime.append(existing.path)
+        target.dirs_pending_mtime.add(existing.path)
 
 
 def _extract_directories_from_path(from_path: str, is_dir: bool) -> List[str]:

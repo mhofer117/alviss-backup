@@ -3,7 +3,7 @@ import os
 import stat
 from typing import List, Optional
 
-from alviss_backup.state import Tree, BackupState, BackupTarget
+from alviss_backup.state import Tree, BackupTarget
 
 log = logging.getLogger("rich")
 
@@ -12,10 +12,11 @@ def sync_permissions(targets: List[BackupTarget], source_tree: Tree, dry_run: bo
     for target in targets:
         if not target.is_available():
             continue
+        backed_up_paths = target.paths_with_backed_up_files()
         for node in target.all():
             if node.path == "":
                 continue  # ignore root node
-            if all(c.state != BackupState.BACKED_UP for c in target.all_files_below([node])):
+            if node.path not in backed_up_paths:
                 continue
             source = source_tree.get(node.path)
             if not source:

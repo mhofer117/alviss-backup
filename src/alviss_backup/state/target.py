@@ -1,7 +1,7 @@
 import logging
 import os
 from pathlib import Path
-from typing import List
+from typing import List, Set
 
 from alviss_backup.constants import target_state_file
 from alviss_backup.util import disk_block_size, size_on_disk
@@ -25,7 +25,8 @@ class BackupTarget(Tree):
             filepath = os.path.join(self.root, target_state_file)
             os_stat = os.stat(filepath)
             self.block_size = disk_block_size(filepath, os_stat)
-        self.dirs_pending_mtime: List[str] = []
+        # transient, excluded from the serialized state by StateEncoder
+        self.dirs_pending_mtime: Set[str] = set()
 
     def _remove(self, node: TreeNode):
         del self._nodes[node.path]
@@ -35,6 +36,7 @@ class BackupTarget(Tree):
 
     def touch_state_file(self):
         with open(os.path.join(self.root, target_state_file), 'w') as _f:
+            # file has been toched by open call
             pass
 
     def refresh(self):
@@ -67,9 +69,8 @@ class BackupTarget(Tree):
         if self.get(node.path):
             raise Exception(f"File already exists in target: {node.path}")
         parent.children.append(os.path.basename(node.path))
-        if parent.path not in self.dirs_pending_mtime:
-            # mark directory so mtime will be re-set after copy operations finished
-            self.dirs_pending_mtime.append(parent.path)
+        # mark directory so mtime will be re-set after copy operations finished
+        self.dirs_pending_mtime.add(parent.path)
         absolute_path = os.path.join(self.root, node.path)
         os_stat = os.stat(absolute_path)
         node.size_on_disk = size_on_disk(absolute_path, os_stat)
@@ -83,9 +84,8 @@ class BackupTarget(Tree):
         basename = os.path.basename(node.path)
         if basename in parent.children:
             parent.children.remove(basename)
-        if parent.path not in self.dirs_pending_mtime:
-            # mark directory so mtime will be re-set after copy operations finished
-            self.dirs_pending_mtime.append(parent.path)
+        # mark directory so mtime will be re-set after copy operations finished
+        self.dirs_pending_mtime.add(parent.path)
         self.used_size -= node.get_size_on_disk()
         self._remove(node)
 
@@ -99,6 +99,20 @@ class BackupTarget(Tree):
         file.path = new_path
         file.depth = len(Path(new_path).parents) - 1
         self.add_node(file)
+
+    def paths_with_backed_up_files(self) -> Set[str]:
+        """Paths of all BACKED_UP files and of all their ancestor directories."""
+        paths: Set[str] = set()
+        for file in self.all_files():
+            if file.state != BackupState.BACKED_UP:
+                continue
+            path = file.path
+            while path not in paths:
+                paths.add(path)
+                if path == "":
+                    break
+                path = os.path.dirname(path)
+        return paths
 
     def get_backed_up(self) -> List[FileNode]:
         return list(filter(lambda node: node.state == BackupState.BACKED_UP, self.all_files()))

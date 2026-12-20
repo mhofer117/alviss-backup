@@ -41,12 +41,32 @@ class State:
         for target in self.targets:
             target.refresh()
         self.update_states(excludes)
-        # actual size may be a few bytes bigger due added info by StateEncoder
-        state_file_size = len(json.dumps(self, default=lambda x: x.__dict__))
+        state_file_size = self.estimate_state_file_size()
         for target in self.targets:
             # state file should only grow 3 times in extreme cases, but we want to be on the safer side
             # ignore possible issues due to small file / big disk block sizes for now
             target.reserved_size = state_file_size * 3
+
+    def estimate_state_file_size(self) -> int:
+        # Upper-bound estimate of the serialized state size, avoiding a full (expensive) serialization.
+        # Per node the path is written twice (dict key and "path" field) plus all fixed fields, which are
+        # rounded up generously; moved_to and directory children names are added explicitly.
+        node_overhead = 256
+        size = 1024 + len(self.tree.root) + sum(len(m) + 4 for m in self.magic_files)
+        trees = [self.tree, *self.targets]
+        for tree in trees:
+            size += 512 + 2 * len(tree.root)
+            for node in tree._nodes.values():
+                # non-ASCII characters are escaped as up to 12 bytes (surrogate pair) by the json encoder
+                path_len = len(node.path) if node.path.isascii() else 12 * len(node.path)
+                size += node_overhead + 2 * path_len
+                moved_to = getattr(node, 'moved_to', None)
+                if moved_to:
+                    size += len(moved_to) if moved_to.isascii() else 12 * len(moved_to)
+                children = getattr(node, 'children', None)
+                if children:
+                    size += sum(len(c) if c.isascii() else 12 * len(c) for c in children) + 4 * len(children)
+        return size
 
     def update_states(self, excludes: Optional[List[str]]):
         if not excludes:
