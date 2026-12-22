@@ -13,10 +13,10 @@ from .tree import Tree, TreeNode
 log = logging.getLogger("rich")
 
 
-def init_state(state_file: Path, root: Optional[Path] = None) -> State:
+def init_state(state_file: Path, root: Optional[Path] = None, create: bool = False) -> State:
     if not state_file:
-        raise Exception("No state file specified")
-    state = State.init(state_file, root)
+        raise ValueError("No state file specified")
+    state = State.init(state_file, root, create)
     return state
 
 

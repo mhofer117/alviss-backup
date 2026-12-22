@@ -20,7 +20,11 @@ from .permissions import _set_permissions, make_parent_writable
 log = logging.getLogger("rich")
 
 
-def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_tree: Tree, dry_run: bool = False):
+def backup(
+    files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_tree: Tree, dry_run: bool = False
+) -> List[str]:
+    """Returns the files which could not be backed up."""
+    failed: List[str] = []
     task_progress = Progress(
         SpinnerColumn(),
         TextColumn("Processing targets"),
@@ -31,7 +35,7 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
     target_progress = Progress(
         SpinnerColumn(),
         TextColumn("{task.description} Processing {task.fields[suffix]}",
-                   table_column=Column(max_width=70, overflow="fold")),
+                   table_column=Column(max_width=70, overflow="fold"), markup=False),  # file names are not markup
         TextColumn(
             "{task.fields[current]:{task.fields[count_len]}d}/{task.fields[count]}",
             style="progress.download",
@@ -49,6 +53,7 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
         )
         for target, files in files_for_targets:
             if not target.is_available():
+                failed.extend(f'{file.path} ({target.name})' for file in files)
                 task_progress.update(targets_task, advance=1)
                 continue
             current = 0
@@ -85,10 +90,14 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
                         original.state = BackupState.BACKED_UP
                         file.state = BackupState.BACKED_UP
                         target.add_node(copy(file))
+                    elif os.path.isfile(src) or os.path.islink(src):
+                        # no failure if the file vanished since the scan, or if it is a special file like a pipe
+                        failed.append(f'{file.path} ({target.name})')
                 else:
                     progress(file.size)
             target_progress.update(files_task, suffix="done", current=current)
             task_progress.update(targets_task, advance=1)
+    return failed
 
 
 def _copy_file(src: str, dst: str, size: int, *, buffer_size: int = 4096, progress: Optional[Callable[[int], None]] = None) -> bool:

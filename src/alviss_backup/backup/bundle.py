@@ -96,6 +96,6 @@ def plan_bundles(targets: List[BackupTarget], bundles: List[BackupBundle]) -> Li
         remaining_size = sum(file.size for file in remaining_files)
         log.warning(
             f'Not enough target disk space, missing {format_size(remaining_size)} for {len(remaining_files)} files, '
-            f'add new targets!'
+            f'add new targets or bring them online!'
         )
     return files_for_targets

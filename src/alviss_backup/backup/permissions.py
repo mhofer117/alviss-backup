@@ -71,21 +71,27 @@ def _set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int]
     if os.path.islink(dst):
         follow_symlinks = False
     # ignore flags and extended filesystem attributes (for now), see shutil.copystat/shutil._copyxattr
-    # skip symlink permissions if the os does not support it (according to python..)
-    if follow_symlinks or os.chmod in os.supports_follow_symlinks:
-        try:
-            # copy mode (as far as possible)
-            os.chmod(dst, stat.S_IMODE(mode), follow_symlinks=follow_symlinks)
-        except OSError as e:
-            _log_permission_error(dst, e)
     if getattr(os, 'chown', False) and (uid is not None or gid is not None):
-        # copy ownership if possible
+        # copy ownership if possible, before the mode because changing the owner clears the setuid and setgid bits
         if uid is None:
             uid = -1  # leave unchanged
         if gid is None:
             gid = -1  # leave unchanged
         try:
             os.chown(dst, uid, gid, follow_symlinks=False)
+        except OSError as e:
+            _log_permission_error(dst, e)
+            # like "cp -p": do not grant the special bits to another owner, but keep at least the group
+            mode &= ~(stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX)
+            try:
+                os.chown(dst, -1, gid, follow_symlinks=False)
+            except OSError:
+                pass
+    # skip symlink permissions if the os does not support it (according to python..)
+    if follow_symlinks or os.chmod in os.supports_follow_symlinks:
+        try:
+            # copy mode (as far as possible)
+            os.chmod(dst, stat.S_IMODE(mode), follow_symlinks=follow_symlinks)
         except OSError as e:
             _log_permission_error(dst, e)
 

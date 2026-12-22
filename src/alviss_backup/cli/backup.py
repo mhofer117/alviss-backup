@@ -51,7 +51,7 @@ def backup(
     if magic_files:
         state.magic_files = magic_files
     if not state.targets:
-        raise Exception(f'No targets configured for {state.tree.root}')
+        raise ValueError(f'No targets configured for {state.tree.root}')
     # not skippable with --force, an overlap is never intended
     if not alviss_backup.backup.check_overlaps(state.targets, state.tree.root):
         log.error('nothing was changed. Fix the target paths using "init"')
@@ -80,16 +80,14 @@ def backup(
         # create bundles
         if bundle_depth is None:
             not_backed_up = list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, state.tree.all_files()))
-            bundles = list(map(
-                lambda f: alviss_backup.backup.BackupBundle(f.path, [f]),
-                not_backed_up
-            ))
+            bundles = [alviss_backup.backup.BackupBundle(f.path, [f]) for f in not_backed_up]
         else:
             _bundles: alviss_backup.backup.BackupBundles = \
                 alviss_backup.backup.BackupBundles.from_tree(state.tree, bundle_depth)
             if bundle_sort is not None:
                 bundles = _bundles.sorted_by_age_asc()
                 if bundle_sort == BundleSort.sorted_by_age_asc:
+                    # already sorted ascending
                     pass
                 elif bundle_sort == BundleSort.sorted_by_age_desc:
                     bundles.reverse()
@@ -97,12 +95,14 @@ def backup(
                 bundles = _bundles.all()
         files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = \
             alviss_backup.backup.plan_bundles(state.targets, bundles)
-        alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)
+        failed: List[str] = alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)
         alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
     if not dry_run:
         save_state(state, state_file)
     state.status()
-    if len(bundles):
+    if failed:
+        log.error(f'{len(failed)} files could not be backed up:\n' + '\n'.join(failed))
+    if failed or len(bundles):
         # not everything could be backed up
         exit(1)

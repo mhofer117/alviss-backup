@@ -1,4 +1,5 @@
 import os
+import sys
 
 import pidfile
 import typer
@@ -15,7 +16,8 @@ def cli():
         with pidfile.PIDFile(pid):
             app()
     except pidfile.AlreadyRunningError:
-        print('Already running.')
+        print('Already running.', file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == '__main__':

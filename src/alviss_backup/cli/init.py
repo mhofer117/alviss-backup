@@ -154,7 +154,7 @@ def init(
     state_file: common_arg_state_file,
     root: common_arg_root = None,
 ):
-    state: State = init_state(state_file, root)
+    state: State = init_state(state_file, root, create=True)
     if not state.targets:
         add_target(state, state_file)
     else:

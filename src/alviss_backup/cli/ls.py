@@ -2,11 +2,12 @@ import fnmatch
 import os
 import stat
 import sys
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Optional, List
 from alviss_backup.constants import archive_directory
 
 import typer
+from rich.markup import escape
 from rich.table import Table, box
 
 import alviss_backup.logging
@@ -25,7 +26,7 @@ def match(query: str, target: BackupTarget, root: Optional[DirNode] = None) -> L
     query_parts = query.rstrip('/').split('/')
     start_node: DirNode | None = root if root else target.get_dir('')
     if not start_node:
-        raise Exception("Root directory not found in target")
+        return []  # nothing has been backed up to this target yet
     result: List[TreeNode] = []
     if query_parts:
         query_part = query_parts.pop(0)
@@ -61,7 +62,7 @@ def print_matches(matches: dict, target_name: str):
         if not path:
             path = '.'
         table = Table(
-            title=f'\n{path} ({target_name})',
+            title=escape(f'\n{path} ({target_name})'),
             title_justify='left',
             caption=f'total {len(target_matches)}',
             caption_justify='left',
@@ -72,34 +73,48 @@ def print_matches(matches: dict, target_name: str):
             show_lines=False
         )
         for node in target_matches:
-            mtime = date.fromtimestamp(node.mtime)
+            mtime = datetime.fromtimestamp(node.mtime)
             year = mtime.year
             if year == datetime.now().year:
                 year = mtime.strftime('%H:%M')
             columns = [
                 stat.filemode(node.mode),
             ]
-            if sys.platform != "win32" and node.uid and node.gid:
+            if sys.platform != "win32" and node.uid is not None and node.gid is not None:
                 columns += [
-                    getpwuid(node.uid).pw_name,
-                    getgrgid(node.gid).gr_name,
+                    _user_name(node.uid),
+                    _group_name(node.gid),
                 ]
             columns += [
                 format_size(node.size_on_disk or 0),
                 mtime.strftime('%b'),
                 mtime.strftime('%d'),
                 f'{year}',
-                os.path.basename(node.path),
+                escape(os.path.basename(node.path)),
             ]
             table.add_row(*columns)
         alviss_backup.logging.stdout.print(table)
+
+
+def _user_name(uid: int) -> str:
+    try:
+        return getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)
+
+
+def _group_name(gid: int) -> str:
+    try:
+        return getgrgid(gid).gr_name
+    except KeyError:
+        return str(gid)
 
 
 @app.command()
 def ls(
     state_file: common_arg_state_file,
     query: Annotated[Optional[str], typer.Argument(
-        help='Regex exclusions from archiving. matches will be deleted instead of archived!'
+        help='Path to list, relative to the target root. Each part may use the wildcards *, ? and [...]'
     )] = None,
     include_archived: Annotated[bool, typer.Option("--include-archived")] = False,
 ):

@@ -200,7 +200,7 @@ class State:
         return sum(f.size for f in self.tree.all_files())
 
     @staticmethod
-    def init(state_file_path: Path, source_root_path: Optional[Path] = None):
+    def init(state_file_path: Path, source_root_path: Optional[Path] = None, create: bool = False):
         state_file = f'{state_file_path.absolute()}'
         if os.path.isfile(state_file):
             log.info(f'loading state file {state_file}')
@@ -219,6 +219,9 @@ class State:
                     state.tree.root = root
             log.info(f'backup root directory is {state.tree.root}')
             return state
+        elif not create:
+            log.error(f'state file {state_file} does not exist, use "init" to create it')
+            exit(1)
         else:
             log.info(f'creating state file {state_file}')
             if not source_root_path:
