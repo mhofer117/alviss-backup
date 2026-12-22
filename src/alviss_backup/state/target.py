@@ -2,7 +2,7 @@ import logging
 import os
 import uuid
 from pathlib import Path
-from typing import List, Optional, Set
+from typing import Callable, Dict, List, Optional, Set
 
 from alviss_backup.constants import target_state_file, target_id_file
 from alviss_backup.util import disk_block_size, size_on_disk
@@ -29,6 +29,8 @@ class BackupTarget(Tree):
             self.block_size = disk_block_size(filepath, os_stat)
         # transient, excluded from the serialized state by StateEncoder
         self.dirs_pending_mtime: Set[str] = set()
+        # directories which are temporarily writable during a run and get their permissions applied at the end
+        self.dirs_pending_mode: Dict[str, int] = {}
 
     def _remove(self, node: TreeNode):
         del self._nodes[node.path]
@@ -54,13 +56,14 @@ class BackupTarget(Tree):
             pass
         BackupTarget._write_id_file(self.root, self.id)
 
-    def refresh(self):
+    def refresh(self, may_skip: Callable[[str], bool] = lambda path: False):
         if not self.is_available():
             log.info(f'target is offline: {self.name} at {self.root}')
             return
         log.info(f'loading file tree from target {self.name} at {self.root}')
         new_nodes: Tree = Tree(self.root, [])
-        new_nodes.refresh()
+        new_nodes.refresh(may_skip)
+        self.skipped = new_nodes.skipped
         for old_node in self.all():
             if not new_nodes.get(old_node.path):
                 self._remove(old_node)
@@ -148,17 +151,20 @@ class BackupTarget(Tree):
     def from_json(json_dct):
         root, target_id = json_dct['root'], json_dct.get('id')
         if not target_id:
-            # legacy target: adopt the disk only if it holds a state file but no id file yet
+            # legacy target: adopt the disk only if it holds a state file. The id is derived from name and root, so that
+            # the disk is recognized again if the state file is not saved afterwards, e.g. by the "status" command
             target_id = ''
-            if os.path.exists(os.path.join(root, target_state_file)) \
-                    and not os.path.exists(os.path.join(root, target_id_file)):
-                new_id = uuid.uuid4().hex
-                log.info(f'assigning id to legacy target {json_dct["name"]} at {root}')
-                try:
-                    _write_id_file(root, new_id)
-                    target_id = new_id
-                except OSError as error:
-                    log.warning(f'could not write id file to target {json_dct["name"]} at {root}: {error}')
+            if os.path.exists(os.path.join(root, target_state_file)):
+                legacy_id = uuid.uuid5(uuid.NAMESPACE_OID, f'{json_dct["name"]}:{root}').hex
+                if os.path.exists(os.path.join(root, target_id_file)):
+                    target_id = legacy_id
+                else:
+                    log.info(f'assigning id to legacy target {json_dct["name"]} at {root}')
+                    try:
+                        BackupTarget._write_id_file(root, legacy_id)
+                        target_id = legacy_id
+                    except OSError as error:
+                        log.warning(f'could not write id file to target {json_dct["name"]} at {root}: {error}')
         nodes: List[TreeNode] = []
         for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))

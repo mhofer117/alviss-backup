@@ -8,6 +8,7 @@ from typing import List, Optional
 from alviss_backup.constants import archive_directory
 from alviss_backup.state import BackupState, BackupTarget, TreeNode, DirNode
 from .paths import create_path_for_file
+from .permissions import make_parent_writable
 
 log = logging.getLogger("rich")
 
@@ -25,6 +26,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
                     path = os.path.join(target.root, file.path)
                     log.debug(f'removing file (excluded from archiving) "{file.path}" in {target.name}')
                     if not dry_run:
+                        make_parent_writable(target, file.path)
                         os.remove(path)
                         target.remove_node(file)
                     continue
@@ -41,6 +43,8 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
                         target, file.path, source_tree=target,
                         target_archive_prefix=archive_path, dry_run=dry_run
                     )
+                    make_parent_writable(target, file.path)
+                    make_parent_writable(target, os.path.join(archive_path, file.path))
                     shutil.move(src, dst)
                     file.state = BackupState.ARCHIVED
                     target.move_file(file, os.path.join(archive_path, file.path))
@@ -96,6 +100,8 @@ def _move_archive_into(from_archive, to_archive, target: BackupTarget, dry_run: 
                 target, file.path, source_tree=target,
                 target_archive_prefix=to_archive, source_archive_prefix=from_archive, dry_run=dry_run
             )
+            make_parent_writable(target, file.path)
+            make_parent_writable(target, os.path.join(to_archive, file_relative_path))
             shutil.move(src, dst)
             target.move_file(file, os.path.join(to_archive, file_relative_path))
 
@@ -119,7 +125,9 @@ def _delete(target: BackupTarget, node: TreeNode):
     if isinstance(node, DirNode):
         for child in target.children(node):
             _delete(target, child)
+        make_parent_writable(target, node.path)
         os.rmdir(path)
     else:
+        make_parent_writable(target, node.path)
         os.remove(path)
     target.remove_node(node)

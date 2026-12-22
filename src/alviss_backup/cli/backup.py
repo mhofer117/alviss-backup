@@ -64,38 +64,42 @@ def backup(
         raise typer.Exit(1)
     if not dry_run:
         save_state(state, state_file)
-    # old versions have to be archived or removed before moved files take their place
-    alviss_backup.backup.verify_moves(state.targets, state.tree)
-    if archive:
-        alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
-    else:
-        alviss_backup.backup.clean_old_files(state.targets, dry_run)
-    alviss_backup.backup.perform_moves(state.targets, state.tree, dry_run)
-    alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
-    alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
-    alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
-    bundles: List[alviss_backup.backup.BackupBundle]
-    # create bundles
-    if bundle_depth is None:
-        not_backed_up = list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, state.tree.all_files()))
-        bundles = list(map(
-            lambda f: alviss_backup.backup.BackupBundle(f.path, [f]),
-            not_backed_up
-        ))
-    else:
-        _bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(state.tree, bundle_depth)
-        if bundle_sort is not None:
-            bundles = _bundles.sorted_by_age_asc()
-            if bundle_sort == BundleSort.sorted_by_age_asc:
-                pass
-            elif bundle_sort == BundleSort.sorted_by_age_desc:
-                bundles.reverse()
+    # read-only directories can not be modified, their original permissions are applied after the last modification
+    with alviss_backup.backup.restore_directory_permissions(state.targets):
+        # old versions have to be archived or removed before moved files take their place
+        alviss_backup.backup.verify_moves(state.targets, state.tree)
+        if archive:
+            alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
         else:
-            bundles = _bundles.all()
-    files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = alviss_backup.backup.plan_bundles(state.targets, bundles)
-    alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)
-    alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)
-    alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
+            alviss_backup.backup.clean_old_files(state.targets, dry_run)
+        alviss_backup.backup.perform_moves(state.targets, state.tree, dry_run)
+        alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
+        alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
+        alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
+        bundles: List[alviss_backup.backup.BackupBundle]
+        # create bundles
+        if bundle_depth is None:
+            not_backed_up = list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, state.tree.all_files()))
+            bundles = list(map(
+                lambda f: alviss_backup.backup.BackupBundle(f.path, [f]),
+                not_backed_up
+            ))
+        else:
+            _bundles: alviss_backup.backup.BackupBundles = \
+                alviss_backup.backup.BackupBundles.from_tree(state.tree, bundle_depth)
+            if bundle_sort is not None:
+                bundles = _bundles.sorted_by_age_asc()
+                if bundle_sort == BundleSort.sorted_by_age_asc:
+                    pass
+                elif bundle_sort == BundleSort.sorted_by_age_desc:
+                    bundles.reverse()
+            else:
+                bundles = _bundles.all()
+        files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = \
+            alviss_backup.backup.plan_bundles(state.targets, bundles)
+        alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)
+        alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)
+        alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
     if not dry_run:
         save_state(state, state_file)
     state.status()

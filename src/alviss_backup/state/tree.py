@@ -2,8 +2,9 @@ import logging
 import math
 import os
 import stat
+import sys
 from enum import Enum
-from typing import List, Optional
+from typing import Callable, List, Optional, Set
 
 from alviss_backup.constants import mtime_tolerance
 from alviss_backup.util import size_on_disk
@@ -141,6 +142,8 @@ class Tree:
     def __init__(self, root: str, nodes: List[TreeNode]):
         self.root = root
         self._nodes: dict = {}
+        # directories which could not be read and are ignored, not part of the tree
+        self.skipped: Set[str] = set()
         self._add_all(nodes)
 
     def _add(self, node: TreeNode):
@@ -202,7 +205,7 @@ class Tree:
             children.append(child_found)
         return children
 
-    def all_files_below(self, below: List[TreeNode]) -> List[FileNode]:
+    def all_files_below(self, below: List[TreeNode | None]) -> List[FileNode]:
         files: List[FileNode] = []
         for node in below:
             if isinstance(node, DirNode):
@@ -215,9 +218,22 @@ class Tree:
         parent = self.get_dir(os.path.dirname(path))
         return parent
 
-    def refresh(self):
+    def refresh(self, may_skip: Callable[[str], bool] = lambda path: False):
+        """Loads the tree from disk. An unreadable directory aborts, unless may_skip allows to ignore it."""
         self._nodes: dict = {}
-        self._add_all(Tree._build(self.root))
+        self.skipped = set()
+
+        def on_unreadable(path: str):
+            if path and may_skip(path):
+                self.skipped.add(path)
+                return
+            log.error(
+                f'cannot read directory "{os.path.join(self.root, path)}", '
+                f'fix its permissions or exclude it with --exclude'
+            )
+            sys.exit(1)
+
+        self._add_all(Tree._build(self.root, on_unreadable))
 
     def calculate_actual_disk_used(self) -> int:
         used_size = 0
@@ -226,15 +242,15 @@ class Tree:
         return used_size
 
     @staticmethod
-    def _build(path: str) -> List[TreeNode]:
+    def _build(path: str, on_unreadable: Callable[[str], None]) -> List[TreeNode]:
         entry_stat = os.stat(path, follow_symlinks=False)
         calculated_size_on_disk: int = size_on_disk(path, entry_stat)
-        return Tree._process_node(path, True, entry_stat, "", -1, calculated_size_on_disk)
+        return Tree._process_node(path, True, entry_stat, "", -1, calculated_size_on_disk, on_unreadable)
 
     @staticmethod
     def _process_node(
         path: str, is_dir: bool, entry_stat: os.stat_result, relpath, depth: int,
-        calculated_size_on_disk: int
+        calculated_size_on_disk: int, on_unreadable: Callable[[str], None]
     ) -> List[TreeNode]:
         nodes: List[TreeNode] = []
         size: int = entry_stat.st_size
@@ -246,7 +262,11 @@ class Tree:
             uid: int = entry_stat.st_uid
             gid: int = entry_stat.st_gid
         if is_dir:
-            children: List[TreeNode] = Tree._walk_dir(path, from_root=relpath, depth=depth + 1)
+            children: Optional[List[TreeNode]] = Tree._walk_dir(
+                path, from_root=relpath, depth=depth + 1, on_unreadable=on_unreadable
+            )
+            if children is None:
+                return []
             direct_children: List[TreeNode] = list(filter(lambda c: c.depth == depth + 1, children))
             nodes.append(DirNode(
                 relpath,
@@ -262,16 +282,26 @@ class Tree:
         return nodes
 
     @staticmethod
-    def _walk_dir(path: str, from_root: str, depth: int) -> List[TreeNode]:
+    def _walk_dir(
+        path: str, from_root: str, depth: int, on_unreadable: Callable[[str], None]
+    ) -> Optional[List[TreeNode]]:
+        """Returns None for an unreadable directory which is to be ignored."""
+        try:
+            with os.scandir(path) as scan:
+                entries = [(entry, entry.stat(follow_symlinks=False)) for entry in scan]
+        except PermissionError:
+            on_unreadable(from_root)
+            return None
         nodes: List[TreeNode] = []
         entry: os.DirEntry
-        for entry in os.scandir(path):
-            entry_stat: os.stat_result = entry.stat(follow_symlinks=False)
+        entry_stat: os.stat_result
+        for entry, entry_stat in entries:
             relpath: str = os.path.join(from_root, entry.name)
             calculated_size_on_disk: int = size_on_disk(os.path.join(path, entry.name), entry_stat)
             nodes.extend(
                 Tree._process_node(
-                    entry.path, entry.is_dir(follow_symlinks=False), entry_stat, relpath, depth, calculated_size_on_disk
+                    entry.path, entry.is_dir(follow_symlinks=False), entry_stat, relpath, depth, calculated_size_on_disk,
+                    on_unreadable
                 )
             )
         return nodes

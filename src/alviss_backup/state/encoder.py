@@ -8,7 +8,6 @@ from typing import Optional
 
 from alviss_backup.constants import target_state_file
 from .state import State
-from .target import BackupTarget
 from .tree import Tree, TreeNode
 
 log = logging.getLogger("rich")
@@ -56,11 +55,13 @@ def _atomic_write(path: str, content: str):
 
 
 class StateEncoder(JSONEncoder):
+    transient = ('dirs_pending_mtime', 'dirs_pending_mode', 'skipped')
+
     def default(self, o):
         if isinstance(o, State):
             return {'@type': o.__class__.__name__, **o.__dict__}
-        if isinstance(o, BackupTarget):
-            return {k: v for k, v in o.__dict__.items() if k != 'dirs_pending_mtime'}
-        if isinstance(o, TreeNode) or isinstance(o, Tree):
+        if isinstance(o, Tree):
+            return {k: v for k, v in o.__dict__.items() if k not in self.transient}
+        if isinstance(o, TreeNode):
             return o.__dict__
         return json.JSONEncoder.default(self, o)

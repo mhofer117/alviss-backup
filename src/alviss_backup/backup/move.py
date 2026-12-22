@@ -10,6 +10,7 @@ from alviss_backup.constants import move_staging_prefix
 from alviss_backup.state import Tree, BackupState, BackupTarget, FileNode
 from .cleanup import clean_obsolete_dirs
 from .paths import create_path_for_file
+from .permissions import make_parent_writable
 
 log = logging.getLogger("rich")
 
@@ -18,7 +19,7 @@ max_staged_name_bytes = 80
 
 
 def verify_moves(targets: List[BackupTarget], source_tree: Tree):
-    """Turns MOVED files which cannot be moved into OBSOLETE files. Must run before obsolete files are removed."""
+    """Turns MOVED files which do not match the source into OBSOLETE files. Must run before obsolete files are removed."""
     for target in targets:
         if not target.is_available():
             continue
@@ -31,12 +32,9 @@ def verify_moves(targets: List[BackupTarget], source_tree: Tree):
                 log.warning(f"source file not found in tree: {file.moved_to}")
                 continue
             source_path = os.path.join(source_tree.root, file.moved_to)
-            if not filecmp.cmp(source_path, os.path.join(target.root, file.path), shallow=False):
-                log.info(f"file does not match source, not moving: {file.path} to {file.moved_to} in {target.name}")
-            elif _is_blocked(target, file.moved_to, source_tree):
-                log.warning(f"destination is occupied, not moving: {file.path} to {file.moved_to} in {target.name}")
-            else:
+            if _same_content(source_path, os.path.join(target.root, file.path)):
                 continue
+            log.info(f"file does not match source, not moving: {file.path} to {file.moved_to} in {target.name}")
             file.state = BackupState.OBSOLETE
             file.removed_at = time.time()
             file.moved_to = None
@@ -68,25 +66,15 @@ def perform_moves(targets: List[BackupTarget], source_tree: Tree, dry_run: bool)
             file.moved_to = None
 
 
+def _same_content(first: str, second: str) -> bool:
+    """Symlinks are compared by their link target, without following them."""
+    if os.path.islink(first) or os.path.islink(second):
+        return os.path.islink(first) and os.path.islink(second) and os.readlink(first) == os.readlink(second)
+    return filecmp.cmp(first, second, shallow=False)
+
+
 def _is_movable(file: FileNode, source_tree: Tree) -> bool:
     return file.moved_to is not None and source_tree.get_file(file.moved_to) is not None
-
-
-def _is_blocked(target: BackupTarget, path: str, source_tree: Tree) -> bool:
-    """Whether a file stays in place during this run which is at path, below it, or where a parent directory is needed."""
-    node = target.get(path)
-    occupants: List[FileNode] = target.all_files_below([node]) if node else []
-    parent = os.path.dirname(path)
-    while parent:
-        # get possible conflicting files (not directories)
-        ancestor = target.get_file(parent)
-        if ancestor:
-            occupants.append(ancestor)
-        parent = os.path.dirname(parent)
-    return any(
-        file.state != BackupState.OBSOLETE and not (file.state == BackupState.MOVED and _is_movable(file, source_tree))
-        for file in occupants
-    )
 
 
 def _staging_name(path: str) -> str:
@@ -106,5 +94,7 @@ def _move(target: BackupTarget, file: FileNode, new_path: str):
     # the tree does not know about e.g. case-insensitive filesystems, so check the disk as well
     if os.path.lexists(dst):
         raise FileExistsError(f'not overwriting "{dst}" with "{src}"')
+    make_parent_writable(target, file.path)
+    make_parent_writable(target, new_path)
     shutil.move(src, dst)
     target.move_file(file, new_path, replace=False)

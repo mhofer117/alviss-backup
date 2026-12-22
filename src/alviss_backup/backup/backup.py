@@ -15,7 +15,7 @@ from rich.table import Column
 import alviss_backup.logging
 from alviss_backup.state import Tree, BackupState, BackupTarget, FileNode
 from .paths import create_path_for_file
-from .permissions import _set_permissions
+from .permissions import _set_permissions, make_parent_writable
 
 log = logging.getLogger("rich")
 
@@ -71,6 +71,7 @@ def backup(files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_
                 create_path_for_file(target, file.path, source_tree, dry_run=dry_run)
                 progress: Callable[[int], None] = lambda chunk: target_progress.update(files_task, advance=chunk)
                 if not dry_run:
+                    make_parent_writable(target, file.path)
                     # copy file, use 512 bytes up to 10MiB buffer size, depending on file size
                     if _copy_file(src, dst, file.size, buffer_size=max(512, min(file.size, 10485760)), progress=progress):
                         if not os.path.islink(dst):

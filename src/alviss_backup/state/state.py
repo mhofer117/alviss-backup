@@ -37,9 +37,14 @@ class State:
         self.check_available()
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
         log.info(f'loading file tree from source {self.tree.root}')
-        self.tree.refresh()
+        exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes or []))
+
+        def is_excluded_directory(path: str) -> bool:
+            return any(pattern.search(path) or pattern.search(path + os.sep) for pattern in exclude_patterns)
+
+        self.tree.refresh(may_skip=is_excluded_directory)
         for target in self.targets:
-            target.refresh()
+            target.refresh(may_skip=is_excluded_directory)
         self.update_states(excludes)
         state_file_size = self.estimate_state_file_size()
         for target in self.targets:
@@ -74,9 +79,28 @@ class State:
         excludes.append(f'^{re.escape(target_state_file)}$')
         excludes.append(f'^{re.escape(target_id_file)}$')
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
+        # ignored directories which could not be read are ignored on all sides, nothing below them counts as removed
+        skipped: set = self.tree.skipped.union(*(target.skipped for target in self.targets))
+
+        def is_ignored(path: str) -> bool:
+            return any(pattern.search(path) for pattern in exclude_patterns) \
+                or any(path == directory or path.startswith(directory + os.sep) for directory in skipped)
+
+        def is_in_the_way(path: str) -> bool:
+            # a file on a target where the source needs a directory
+            directory = self.tree.get_dir(path)
+            if directory and any(file.state != BackupState.IGNORE for file in self.tree.all_files_below([directory])):
+                return True
+            # or a file in a directory on a target where the source needs a file
+            while path := os.path.dirname(path):
+                file = self.tree.get_file(path)
+                if file and file.state != BackupState.IGNORE:
+                    return True
+            return False
+
         # mark source tree files as IGNORED or NOT_BACKED_UP
         for file in self.tree.all_files():
-            if any(pattern.search(file.path) for pattern in exclude_patterns):
+            if is_ignored(file.path):
                 log.debug(f"ignoring source file {file.path}")
                 file.state = BackupState.IGNORE
             else:
@@ -87,8 +111,9 @@ class State:
                 current_item: FileNode | None = self.tree.get_file(node.path)
                 # do not verify MOVED state here, shall be re-calculated later
                 # leftovers of interrupted moves must never be ignored, or they would not be picked up again
-                if not node.path.startswith(move_staging_prefix) \
-                        and any(pattern.search(node.path) for pattern in exclude_patterns):
+                # ignored files which are in the way are obsolete, they could not be kept without blocking the backup
+                if not node.path.startswith(move_staging_prefix) and is_ignored(node.path) \
+                        and not is_in_the_way(node.path):
                     log.debug(f"ignoring target file {node.path}")
                     node.state = BackupState.IGNORE
                 elif node.path.startswith(archive_directory):

@@ -91,7 +91,7 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: List
     print(f'Calculating total size of {path}')
     _total, _used, free = disk_usage(path)
     existing_files = Tree(path, [])
-    existing_files.refresh()
+    existing_files.refresh(may_skip=warn_unreadable_directory)
     if path != previous_root:
         warn_about_existing_files(existing_files)
     max_calculated_size = free + existing_files.calculate_actual_disk_used()
@@ -108,6 +108,11 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: List
         )
         return configure_target(target, backup_root, other_targets)
     target.size = size
+
+
+def warn_unreadable_directory(path: str) -> bool:
+    log.warning(f'cannot read directory "{path}" in the target, "backup" will abort unless it matches --exclude')
+    return True
 
 
 def warn_about_existing_files(existing_files: Tree):
