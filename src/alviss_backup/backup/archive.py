@@ -6,7 +6,7 @@ from datetime import date
 from typing import List, Optional
 
 from alviss_backup.constants import archive_directory
-from alviss_backup.state import BackupState, BackupTarget
+from alviss_backup.state import BackupState, BackupTarget, TreeNode, DirNode
 from .paths import create_path_for_file
 
 log = logging.getLogger("rich")
@@ -36,10 +36,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
                 dst = os.path.join(target.root, archive_path, file.path)
                 log.debug(f'archiving {file.path} in {target.name}')
                 if not dry_run:
-                    if os.path.isdir(dst):
-                        shutil.rmtree(dst)
-                    elif os.path.exists(dst):
-                        os.remove(dst)
+                    _make_room(target, os.path.join(archive_path, file.path))
                     create_path_for_file(
                         target, file.path, source_tree=target,
                         target_archive_prefix=archive_path, dry_run=dry_run
@@ -94,13 +91,35 @@ def _move_archive_into(from_archive, to_archive, target: BackupTarget, dry_run: 
         src = os.path.join(target.root, file.path)
         dst = os.path.join(target.root, to_archive, file_relative_path)
         if not dry_run:
-            if os.path.isdir(dst):
-                shutil.rmtree(dst)
-            elif os.path.exists(dst):
-                os.remove(dst)
+            _make_room(target, os.path.join(to_archive, file_relative_path))
             create_path_for_file(
                 target, file.path, source_tree=target,
                 target_archive_prefix=to_archive, source_archive_prefix=from_archive, dry_run=dry_run
             )
             shutil.move(src, dst)
             target.move_file(file, os.path.join(to_archive, file_relative_path))
+
+
+def _make_room(target: BackupTarget, path: str):
+    """The newer entry wins: deletes what is at path, and files where a parent directory of path is needed."""
+    parent = os.path.dirname(path)
+    while parent:
+        file = target.get_file(parent)
+        if file:
+            _delete(target, file)
+        parent = os.path.dirname(parent)
+    existing = target.get(path)
+    if existing:
+        _delete(target, existing)
+
+
+def _delete(target: BackupTarget, node: TreeNode):
+    path = os.path.join(target.root, node.path)
+    log.debug(f'deleting "{node.path}" in {target.name}, replaced by a newer entry')
+    if isinstance(node, DirNode):
+        for child in target.children(node):
+            _delete(target, child)
+        os.rmdir(path)
+    else:
+        os.remove(path)
+    target.remove_node(node)

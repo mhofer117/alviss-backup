@@ -4,6 +4,7 @@ from typing import Annotated, List, Optional, Tuple
 import typer
 
 import alviss_backup.backup
+from alviss_backup.logging import log
 from alviss_backup.state import BackupTarget, BackupState, FileNode, save_state, init_state
 from ._app import app, common_arg_state_file, common_arg_root, common_arg_excludes
 
@@ -40,23 +41,38 @@ def backup(
         help='Only relevant in combination with --bundle-depth.'
     )] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    force: Annotated[bool, typer.Option(
+        "--force",
+        help='Proceed even if the source is empty or more than 25% of the files or bytes on the targets '
+             'are missing in the source.'
+    )] = False,
 ):
     state = init_state(state_file, root)
     if magic_files:
         state.magic_files = magic_files
     if not state.targets:
         raise Exception(f'No targets configured for {state.tree.root}')
+    # not skippable with --force, an overlap is never intended
+    if not alviss_backup.backup.check_overlaps(state.targets, state.tree.root):
+        log.error('nothing was changed. Fix the target paths using "init"')
+        raise typer.Exit(1)
+    # targets which were never scanned only hold foreign files, do not count those as removals
+    scanned_targets = [target for target in state.targets if target.all_files()]
     state.refresh(excludes)
+    if not force and not alviss_backup.backup.check_removals(scanned_targets, state.tree):
+        log.error('nothing was changed. Review with "--dry-run --force -v", proceed with "--force"')
+        raise typer.Exit(1)
     if not dry_run:
         save_state(state, state_file)
-    alviss_backup.backup.perform_moves(state.targets, state.tree, dry_run)
+    # old versions have to be archived or removed before moved files take their place
+    alviss_backup.backup.verify_moves(state.targets, state.tree)
     if archive:
         alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
-        alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
-        alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
     else:
         alviss_backup.backup.clean_old_files(state.targets, dry_run)
-        alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
+    alviss_backup.backup.perform_moves(state.targets, state.tree, dry_run)
+    alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
+    alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
     alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
     bundles: List[alviss_backup.backup.BackupBundle]
     # create bundles

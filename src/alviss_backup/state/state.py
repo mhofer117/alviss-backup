@@ -10,7 +10,7 @@ from typing import Annotated, List, Optional
 
 import typer
 
-from alviss_backup.constants import archive_directory, target_state_file, target_id_file
+from alviss_backup.constants import archive_directory, move_staging_prefix, target_state_file, target_id_file
 from alviss_backup.util import format_size, PathValidator
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
@@ -86,7 +86,9 @@ class State:
             for node in target.all_files():
                 current_item: FileNode | None = self.tree.get_file(node.path)
                 # do not verify MOVED state here, shall be re-calculated later
-                if any(pattern.search(node.path) for pattern in exclude_patterns):
+                # leftovers of interrupted moves must never be ignored, or they would not be picked up again
+                if not node.path.startswith(move_staging_prefix) \
+                        and any(pattern.search(node.path) for pattern in exclude_patterns):
                     log.debug(f"ignoring target file {node.path}")
                     node.state = BackupState.IGNORE
                 elif node.path.startswith(archive_directory):

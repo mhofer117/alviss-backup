@@ -38,7 +38,7 @@ class TreeNode:
         depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int]
     ):
         self.type: NodeType = _type
-        self.path: str = path
+        self.path: str = path  # relative to the tree root
         self.depth: int = depth
         self.size: int = size
         self.mtime: float = mtime
