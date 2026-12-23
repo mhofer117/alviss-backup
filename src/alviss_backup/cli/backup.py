@@ -66,6 +66,7 @@ def backup(
         save_state(state, state_file)
     # read-only directories can not be modified, their original permissions are applied after the last modification
     with alviss_backup.backup.restore_directory_permissions(state.targets):
+        alviss_backup.backup.remove_incomplete_copies(state.targets, dry_run)
         # old versions have to be archived or removed before moved files take their place
         alviss_backup.backup.verify_moves(state.targets, state.tree)
         if archive:

@@ -4,7 +4,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from alviss_backup.state import Tree, BackupTarget, DirNode
-from .permissions import _set_permissions, make_parent_writable
+from alviss_backup.util import set_permissions
+from .permissions import make_parent_writable
 
 log = logging.getLogger("rich")
 
@@ -51,7 +52,7 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
             make_parent_writable(target, path)
             os.mkdir(dst)
             target.dirs_pending_mode.pop(path, None)  # may remain from a removed directory of the same path
-            _set_permissions(dst, source.mode, source.uid, source.gid)
+            set_permissions(dst, source.mode, source.uid, source.gid)
             node = DirNode(
                 path,
                 depth=len(Path(path).parents) - 1, size=source.size, mtime=source.mtime, mode=source.mode, uid=source.uid,
@@ -67,7 +68,7 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
             existing.uid = source.uid
             existing.gid = source.gid
             target.dirs_pending_mode.pop(path, None)
-            _set_permissions(dst, source.mode, source.uid, source.gid)
+            set_permissions(dst, source.mode, source.uid, source.gid)
         target.dirs_pending_mtime.add(existing.path)
 
 

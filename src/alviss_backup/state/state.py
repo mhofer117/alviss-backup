@@ -10,7 +10,8 @@ from typing import Annotated, List, Optional
 
 import typer
 
-from alviss_backup.constants import archive_directory, move_staging_prefix, target_state_file, target_id_file
+from alviss_backup.constants import archive_directory, copy_staging_prefix, move_staging_prefix, target_state_file, \
+    target_id_file
 from alviss_backup.util import format_size, PathValidator
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
@@ -83,7 +84,9 @@ class State:
         skipped: set = self.tree.skipped.union(*(target.skipped for target in self.targets))
 
         def is_ignored(path: str) -> bool:
-            return any(pattern.search(path) for pattern in exclude_patterns) \
+            # incomplete copies are neither backed up nor considered as backup, the next backup run removes them
+            return os.path.basename(path).startswith(copy_staging_prefix) \
+                or any(pattern.search(path) for pattern in exclude_patterns) \
                 or any(path == directory or path.startswith(directory + os.sep) for directory in skipped)
 
         def is_in_the_way(path: str) -> bool:

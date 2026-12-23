@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Optional
 
 from alviss_backup.constants import target_state_file
+from alviss_backup.util import flush_drive_cache
 from .state import State
 from .tree import Tree, TreeNode
 
@@ -45,6 +46,7 @@ def _atomic_write(path: str, content: str):
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
+        flush_drive_cache(temporary_path)
         os.replace(temporary_path, path)
     except BaseException:
         try:

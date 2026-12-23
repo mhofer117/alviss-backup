@@ -1,4 +1,5 @@
 import os
+import signal
 import sys
 
 import pidfile
@@ -7,7 +8,16 @@ import typer
 from alviss_backup.cli import APP_NAME, app
 
 
+def _interrupt(signum, frame):
+    # handle like ctrl+c, so that the same cleanup is done
+    raise KeyboardInterrupt
+
+
 def cli():
+    for name in ('SIGTERM', 'SIGHUP', 'SIGBREAK'):  # SIGHUP is unix only, SIGBREAK windows only
+        signum = getattr(signal, name, None)
+        if signum and signal.getsignal(signum) != signal.SIG_IGN:  # keeps nohup working
+            signal.signal(signum, _interrupt)
     try:
         app_dir = typer.get_app_dir(APP_NAME)
         if not os.path.isdir(app_dir):

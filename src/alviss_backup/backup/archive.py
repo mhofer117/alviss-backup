@@ -7,6 +7,7 @@ from typing import List, Optional
 
 from alviss_backup.constants import archive_directory
 from alviss_backup.state import BackupState, BackupTarget, TreeNode, DirNode
+from alviss_backup.util import remove_file
 from .paths import create_path_for_file
 from .permissions import make_parent_writable
 
@@ -27,7 +28,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
                     log.debug(f'removing file (excluded from archiving) "{file.path}" in {target.name}')
                     if not dry_run:
                         make_parent_writable(target, file.path)
-                        os.remove(path)
+                        remove_file(path)
                         target.remove_node(file)
                     continue
                 removed_at = date.today()
@@ -129,5 +130,5 @@ def _delete(target: BackupTarget, node: TreeNode):
         os.rmdir(path)
     else:
         make_parent_writable(target, node.path)
-        os.remove(path)
+        remove_file(path)
     target.remove_node(node)

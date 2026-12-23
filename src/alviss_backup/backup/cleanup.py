@@ -2,10 +2,26 @@ import logging
 import os
 from typing import List
 
+from alviss_backup.constants import copy_staging_prefix
 from alviss_backup.state import BackupTarget
+from alviss_backup.util import remove_file
 from .permissions import make_parent_writable
 
 log = logging.getLogger("rich")
+
+
+def remove_incomplete_copies(targets: List[BackupTarget], dry_run: bool = False):
+    """Removes leftovers of copies which were killed before they could clean up themselves."""
+    for target in targets:
+        if not target.is_available():
+            continue
+        for file in target.all_files():
+            if os.path.basename(file.path).startswith(copy_staging_prefix):
+                log.info(f'removing incomplete copy "{file.path}" in {target.name}')
+                if not dry_run:
+                    make_parent_writable(target, file.path)
+                    remove_file(os.path.join(target.root, file.path))
+                    target.remove_node(file)
 
 
 def clean_old_files(targets: List[BackupTarget], dry_run: bool = False):
@@ -21,7 +37,7 @@ def clean_old_files(targets: List[BackupTarget], dry_run: bool = False):
             log.debug(f'removing file "{file.path}" in {target.name}')
             if not dry_run:
                 make_parent_writable(target, file.path)
-                os.remove(path)
+                remove_file(path)
                 target.remove_node(file)
 
 
