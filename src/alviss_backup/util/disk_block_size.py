@@ -6,12 +6,14 @@ from pathlib import Path
 _win32_cluster_size_cache: dict = {}
 
 
-def disk_block_size(filepath: str, os_stat: os.stat_result) -> int:
+def disk_block_size(filepath: str) -> int:
     if sys.platform == "win32":
         return _win32_disk_block_size(filepath)
-    if hasattr(os_stat, "st_blksize"):
-        return os_stat.st_blksize
-    raise Exception(f'Unable to calculate disk block size for {filepath}')
+    # statvfs follows symlinks, which may be broken or lead to another file system, so query their directory instead
+    if os.path.islink(filepath):
+        filepath = os.path.dirname(filepath) or '.'
+    stats = os.statvfs(filepath)
+    return stats.f_frsize or stats.f_bsize
 
 
 def _win32_disk_block_size(filepath: str) -> int:

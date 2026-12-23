@@ -24,9 +24,7 @@ class BackupTarget(Tree):
         self.reserved_size: int = reserved_size
         self.block_size: int = block_size
         if self.is_available():
-            filepath = os.path.join(self.root, target_state_file)
-            os_stat = os.stat(filepath)
-            self.block_size = disk_block_size(filepath, os_stat)
+            self.block_size = disk_block_size(os.path.join(self.root, target_state_file))
         # transient, excluded from the serialized state by StateEncoder
         self.dirs_pending_mtime: Set[str] = set()
         # directories which are temporarily writable during a run and get their permissions applied at the end

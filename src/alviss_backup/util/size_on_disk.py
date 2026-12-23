@@ -1,6 +1,5 @@
 import math
 import os
-import sys
 
 from .disk_block_size import disk_block_size
 
@@ -8,16 +7,9 @@ from .disk_block_size import disk_block_size
 def size_on_disk(filepath: str, os_stat: os.stat_result) -> int:
     if os_stat.st_size == 0:
         return 0
-    if sys.platform == "win32":
-        return _win32_size_on_disk(filepath, os_stat)
-    if hasattr(os_stat, "st_blocks"):
-        calculated_size_on_disk: int = os_stat.st_blocks * 512
-        if calculated_size_on_disk > 0 or os_stat.st_size == 0:
-            return calculated_size_on_disk
-    block_size: int = disk_block_size(filepath, os_stat)
+    # the allocated blocks are exact, but not available on windows and zero e.g. for short symlinks
+    blocks = getattr(os_stat, 'st_blocks', 0)
+    if blocks:
+        return blocks * 512  # st_blocks always counts 512 byte units, not blocks of the file system
+    block_size = disk_block_size(filepath)
     return block_size * math.ceil(os_stat.st_size * 1.0 / block_size)
-
-
-def _win32_size_on_disk(filepath: str, os_stat: os.stat_result) -> int:
-    cluster_size = disk_block_size(filepath, os_stat)
-    return cluster_size * math.ceil(os_stat.st_size * 1.0 / cluster_size)
