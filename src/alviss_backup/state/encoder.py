@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Optional
 
 from alviss_backup.constants import target_state_file
-from alviss_backup.util import flush_drive_cache
+from alviss_backup.util import flush_drive_cache, short_path
 from .state import State
 from .tree import Tree, TreeNode
 
@@ -63,7 +63,8 @@ class StateEncoder(JSONEncoder):
         if isinstance(o, State):
             return {'@type': o.__class__.__name__, **o.__dict__}
         if isinstance(o, Tree):
-            return {k: v for k, v in o.__dict__.items() if k not in self.transient}
+            data = {k: v for k, v in o.__dict__.items() if k not in self.transient}
+            return {**data, 'root': short_path(o.root)}
         if isinstance(o, TreeNode):
             return o.__dict__
         return json.JSONEncoder.default(self, o)

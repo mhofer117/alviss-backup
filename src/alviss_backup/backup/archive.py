@@ -23,7 +23,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
         if obsolete_files:
             log.info(f'archiving old files in {target.name}')
             for file in obsolete_files:
-                if any(pattern.search(file.path) for pattern in exclude_patterns):
+                if any(pattern.search(file.path.replace(os.sep, '/')) for pattern in exclude_patterns):
                     path = os.path.join(target.root, file.path)
                     log.debug(f'removing file (excluded from archiving) "{file.path}" in {target.name}')
                     if not dry_run:

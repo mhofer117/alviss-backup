@@ -7,7 +7,7 @@ from enum import Enum
 from typing import Callable, List, Optional, Set
 
 from alviss_backup.constants import mtime_tolerance
-from alviss_backup.util import size_on_disk
+from alviss_backup.util import long_path, size_on_disk
 
 log = logging.getLogger("rich")
 
@@ -79,10 +79,11 @@ class TreeNode:
             state: str = json_dct.get('state', BackupState.NOT_BACKED_UP)
             removed_at: Optional[float] = json_dct.get('removed_at', None)
             moved_to: Optional[str] = json_dct.get('moved_to', None)
+            link_target: Optional[str] = json_dct.get('link_target', None)
             return FileNode(
                 path,
                 depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk,
-                state=BackupState(state), removed_at=removed_at, moved_to=moved_to
+                state=BackupState(state), removed_at=removed_at, moved_to=moved_to, link_target=link_target
             )
         raise TypeError(f'JSON dictionary {json_dct} cannot be deserialized into TreeNode')
 
@@ -120,7 +121,9 @@ class FileNode(TreeNode):
         path: str, *,
         depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int],
         state: BackupState = BackupState.NOT_BACKED_UP, removed_at: Optional[float] = None, moved_to: Optional[str] = None,
+        link_target: Optional[str] = None,
     ):
+        self.link_target: Optional[str] = link_target  # only set for symlinks
         self.state: BackupState = state
         self.removed_at: Optional[float] = removed_at
         self.moved_to: Optional[str] = moved_to
@@ -134,8 +137,12 @@ class FileNode(TreeNode):
             self.path == other.path and self.size_mtime_equals(other)
 
     def size_mtime_equals(self, other: object):
-        return isinstance(other, FileNode) and \
-            abs(self.mtime - other.mtime) <= mtime_tolerance and self.size == other.size
+        if not isinstance(other, FileNode) or self.link_target != other.link_target:  # None for regular files
+            return False
+        # windows cannot set the modification time of symlinks, their target has to be enough there
+        if self.link_target is not None and os.utime not in os.supports_follow_symlinks:
+            return True
+        return abs(self.mtime - other.mtime) <= mtime_tolerance and self.size == other.size
 
 
 class Tree:
@@ -233,7 +240,7 @@ class Tree:
             )
             sys.exit(1)
 
-        self._add_all(Tree._build(self.root, on_unreadable))
+        self._add_all(Tree._build(long_path(self.root), on_unreadable))
 
     def calculate_actual_disk_used(self) -> int:
         used_size = 0
@@ -278,6 +285,7 @@ class Tree:
             nodes.append(FileNode(
                 relpath,
                 depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=calculated_size_on_disk,
+                link_target=os.readlink(path) if stat.S_ISLNK(mode) else None,
             ))
         return nodes
 

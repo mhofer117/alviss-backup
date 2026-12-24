@@ -1,5 +1,6 @@
 import logging
 import os
+import stat
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -95,7 +96,9 @@ class CopyBatch:
         """Copies a file or symlink including its modification time. Nothing is left behind if this fails."""
         try:
             if os.path.islink(src):
-                os.symlink(os.readlink(src), dst)
+                # windows distinguishes links to directories, which is not detected if the target is not copied yet
+                attributes = getattr(os.lstat(src), 'st_file_attributes', 0)
+                os.symlink(os.readlink(src), dst, target_is_directory=bool(attributes & stat.FILE_ATTRIBUTE_DIRECTORY))
                 if progress:
                     progress(file.size)
             else:

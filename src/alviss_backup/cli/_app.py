@@ -15,7 +15,7 @@ common_arg_root = Annotated[Optional[Path], typer.Option(
 common_arg_excludes = Annotated[Optional[List[str]], typer.Option(
     "--exclude",
     show_default=False,
-    help='Regex exclusions from backup. Matches will be ignored during backup!'
+    help='Regex exclusions from backup, paths are written with / on all systems. Matches will be ignored during backup!'
 )]
 
 APP_NAME = "alviss-backup"

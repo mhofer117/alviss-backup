@@ -14,6 +14,9 @@ def _interrupt(signum, frame):
 
 
 def cli():
+    # redirected output is not utf-8 on windows, escape file names it cannot encode instead of crashing
+    if sys.stdout:
+        sys.stdout.reconfigure(errors='backslashreplace')
     for name in ('SIGTERM', 'SIGHUP', 'SIGBREAK'):  # SIGHUP is unix only, SIGBREAK windows only
         signum = getattr(signal, name, None)
         if signum and signal.getsignal(signum) != signal.SIG_IGN:  # keeps nohup working
