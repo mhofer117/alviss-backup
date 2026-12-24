@@ -1,5 +1,5 @@
 import logging
-from typing import List, Tuple, Optional
+from typing import List, Tuple
 
 from alviss_backup.state import BackupTarget, BackupState, Tree, TreeNode, \
     FileNode, DirNode

@@ -44,7 +44,12 @@ class State:
         def is_excluded_directory(path: str) -> bool:
             return any(pattern.search(path) or pattern.search(path + '/') for pattern in exclude_patterns)
 
-        self.tree.refresh(may_skip=is_excluded_directory, loop_roots=[target.root for target in self.targets])
+        # the source may be in use, targets must not change while being scanned
+        self.tree.refresh(
+            may_skip=is_excluded_directory, loop_roots=[target.root for target in self.targets], skip_vanished=True
+        )
+        # if the source went offline during the scan, its files must not be taken as deleted
+        self.check_available()
         for target in self.targets:
             target.refresh(may_skip=is_excluded_directory)
             self._check_junctions(target, is_excluded_directory)

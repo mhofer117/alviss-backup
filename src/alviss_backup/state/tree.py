@@ -236,10 +236,11 @@ class Tree:
 
     def refresh(
         self, may_skip: Callable[[str], bool] = lambda path: False, *,
-        follow_junctions: bool = True, loop_roots: Iterable[str] = ()
+        follow_junctions: bool = True, loop_roots: Iterable[str] = (), skip_vanished: bool = False
     ):
         """
         Loads the tree from disk. An unreadable directory aborts, unless may_skip allows to ignore it.
+        Entries which are deleted while being read abort, unless skip_vanished leaves them out.
         Junctions are followed unless this leads into a loop or into one of the loop_roots.
         With follow_junctions=False they are only collected in self.junctions.
         """
@@ -258,6 +259,11 @@ class Tree:
             )
             sys.exit(1)
 
+        def on_vanished(path: str, error: OSError):
+            if not skip_vanished:
+                raise error
+            log.warning(f'deleted during the scan, skipping: {os.path.normpath(os.path.join(self.root, path))}')
+
         def enter_junction(disk_path: str, path: str, parents: Tuple[str, ...]) -> Optional[Tuple[str, ...]]:
             """
             parents are the real directories which contain the junctions followed to get here.
@@ -267,6 +273,7 @@ class Tree:
                 self.junctions.add(path)
                 return None
             if not os.path.exists(disk_path):
+                os.lstat(disk_path)  # raises if it was deleted, otherwise it is broken
                 on_unreadable(path)
                 return None
             real = os.path.realpath(disk_path)
@@ -280,7 +287,7 @@ class Tree:
                 return None
             return parents
 
-        self._add_all(Tree._build(self.absolute(''), on_unreadable, enter_junction))
+        self._add_all(Tree._build(self.absolute(''), on_unreadable, on_vanished, enter_junction))
 
     def calculate_actual_disk_used(self) -> int:
         used_size = 0
@@ -289,18 +296,21 @@ class Tree:
         return used_size
 
     @staticmethod
-    def _build(path: str, on_unreadable: Callable[[str], None], enter_junction: Callable) -> List[TreeNode]:
+    def _build(
+        path: str, on_unreadable: Callable[[str], None], on_vanished: Callable[[str, OSError], None],
+        enter_junction: Callable
+    ) -> List[TreeNode]:
         entry_stat = os.stat(path, follow_symlinks=False)
         calculated_size_on_disk: int = size_on_disk(path, entry_stat)
         return Tree._process_node(
-            path, True, entry_stat, "", -1, calculated_size_on_disk, on_unreadable, enter_junction, ()
+            path, True, entry_stat, "", -1, calculated_size_on_disk, on_unreadable, on_vanished, enter_junction, ()
         )
 
     @staticmethod
     def _process_node(
         path: str, is_dir: bool, entry_stat: os.stat_result, relpath, depth: int,
-        calculated_size_on_disk: int, on_unreadable: Callable[[str], None], enter_junction: Callable,
-        junction_parents: Tuple[str, ...]
+        calculated_size_on_disk: int, on_unreadable: Callable[[str], None],
+        on_vanished: Callable[[str, OSError], None], enter_junction: Callable, junction_parents: Tuple[str, ...]
     ) -> List[TreeNode]:
         nodes: List[TreeNode] = []
         size: int = entry_stat.st_size
@@ -313,7 +323,7 @@ class Tree:
             gid: int = entry_stat.st_gid
         if is_dir:
             children: Optional[List[TreeNode]] = Tree._walk_dir(
-                path, from_root=relpath, depth=depth + 1, on_unreadable=on_unreadable,
+                path, from_root=relpath, depth=depth + 1, on_unreadable=on_unreadable, on_vanished=on_vanished,
                 enter_junction=enter_junction, junction_parents=junction_parents
             )
             if children is None:
@@ -335,33 +345,39 @@ class Tree:
 
     @staticmethod
     def _walk_dir(
-        path: str, from_root: str, depth: int, on_unreadable: Callable[[str], None], enter_junction: Callable,
-        junction_parents: Tuple[str, ...]
+        path: str, from_root: str, depth: int, on_unreadable: Callable[[str], None],
+        on_vanished: Callable[[str, OSError], None], enter_junction: Callable, junction_parents: Tuple[str, ...]
     ) -> Optional[List[TreeNode]]:
         """Returns None for an unreadable directory which is to be ignored."""
+        entries: List[Tuple[os.DirEntry, os.stat_result]] = []
         try:
             with os.scandir(path) as scan:
-                entries = [(entry, entry.stat(follow_symlinks=False)) for entry in scan]
+                for entry in scan:
+                    try:
+                        entries.append((entry, entry.stat(follow_symlinks=False)))
+                    except FileNotFoundError as error:
+                        on_vanished(posixpath.join(from_root, entry.name), error)
         except PermissionError:
             on_unreadable(from_root)
             return None
         nodes: List[TreeNode] = []
-        entry: os.DirEntry
-        entry_stat: os.stat_result
         for entry, entry_stat in entries:
             relpath: str = posixpath.join(from_root, entry.name)
-            calculated_size_on_disk: int = size_on_disk(os.path.join(path, entry.name), entry_stat)
-            parents = junction_parents
-            if Tree._is_junction(entry_stat):
-                parents = enter_junction(entry.path, relpath, junction_parents)
-                if parents is None:
-                    continue
-            nodes.extend(
-                Tree._process_node(
-                    entry.path, entry.is_dir(follow_symlinks=False), entry_stat, relpath, depth, calculated_size_on_disk,
-                    on_unreadable, enter_junction, parents
+            try:
+                calculated_size_on_disk: int = size_on_disk(os.path.join(path, entry.name), entry_stat)
+                parents = junction_parents
+                if Tree._is_junction(entry_stat):
+                    parents = enter_junction(entry.path, relpath, junction_parents)
+                    if parents is None:
+                        continue
+                nodes.extend(
+                    Tree._process_node(
+                        entry.path, entry.is_dir(follow_symlinks=False), entry_stat, relpath, depth,
+                        calculated_size_on_disk, on_unreadable, on_vanished, enter_junction, parents
+                    )
                 )
-            )
+            except (FileNotFoundError, NotADirectoryError) as error:  # the latter if a file took its place
+                on_vanished(relpath, error)
         return nodes
 
     @staticmethod

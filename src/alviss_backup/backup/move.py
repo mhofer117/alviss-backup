@@ -33,7 +33,20 @@ def verify_moves(targets: List[BackupTarget], source_tree: Tree):
                 log.warning(f"source file not found in tree: {file.moved_to}")
                 continue
             source_path = source_tree.absolute(file.moved_to)
-            if _same_content(source_path, target.absolute(file.path)):
+            try:
+                matches = _same_content(source_path, target.absolute(file.path))
+            except FileNotFoundError:
+                if os.path.lexists(source_path):
+                    raise
+                matches = False
+            if matches:
+                continue
+            if not os.path.lexists(source_path):
+                # neither move nor remove the copy, the next run decides with a new scan
+                log.warning(f'source file was deleted, not moving: {file.path} to {file.moved_to} in {target.name}')
+                file.state = BackupState.IGNORE
+                file.moved_to = None
+                original.state = BackupState.IGNORE
                 continue
             log.info(f"file does not match source, not moving: {file.path} to {file.moved_to} in {target.name}")
             file.state = BackupState.OBSOLETE
