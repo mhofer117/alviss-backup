@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import posixpath
 import re
 import time
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ import typer
 
 from alviss_backup.constants import archive_directory, copy_staging_prefix, move_staging_prefix, target_state_file, \
     target_id_file
-from alviss_backup.util import format_size, long_path, PathValidator
+from alviss_backup.util import format_size, PathValidator
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
 
@@ -41,15 +42,11 @@ class State:
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes or []))
 
         def is_excluded_directory(path: str) -> bool:
-            path = path.replace(os.sep, '/')
             return any(pattern.search(path) or pattern.search(path + '/') for pattern in exclude_patterns)
 
         self.tree.refresh(may_skip=is_excluded_directory)
         for target in self.targets:
             target.refresh(may_skip=is_excluded_directory)
-        # further file operations have to work with paths which exceed the length limit of windows
-        for tree in (self.tree, *self.targets):
-            tree.root = long_path(tree.root)
         self.update_states(excludes)
         state_file_size = self.estimate_state_file_size()
         for target in self.targets:
@@ -89,10 +86,9 @@ class State:
 
         def is_ignored(path: str) -> bool:
             # incomplete copies are neither backed up nor considered as backup, the next backup run removes them
-            posix_path = path.replace(os.sep, '/')  # patterns use / on all systems
-            return os.path.basename(path).startswith(copy_staging_prefix) \
-                or any(pattern.search(posix_path) for pattern in exclude_patterns) \
-                or any(path == directory or path.startswith(directory + os.sep) for directory in skipped)
+            return posixpath.basename(path).startswith(copy_staging_prefix) \
+                or any(pattern.search(path) for pattern in exclude_patterns) \
+                or any(path == directory or path.startswith(directory + '/') for directory in skipped)
 
         def is_in_the_way(path: str) -> bool:
             # a file on a target where the source needs a directory
@@ -100,7 +96,7 @@ class State:
             if directory and any(file.state != BackupState.IGNORE for file in self.tree.all_files_below([directory])):
                 return True
             # or a file in a directory on a target where the source needs a file
-            while path := os.path.dirname(path):
+            while path := posixpath.dirname(path):
                 file = self.tree.get_file(path)
                 if file and file.state != BackupState.IGNORE:
                     return True

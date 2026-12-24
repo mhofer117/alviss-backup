@@ -1,5 +1,6 @@
 import logging
 import os
+import posixpath
 from typing import List
 
 from alviss_backup.constants import copy_staging_prefix
@@ -16,11 +17,11 @@ def remove_incomplete_copies(targets: List[BackupTarget], dry_run: bool = False)
         if not target.is_available():
             continue
         for file in target.all_files():
-            if os.path.basename(file.path).startswith(copy_staging_prefix):
+            if posixpath.basename(file.path).startswith(copy_staging_prefix):
                 log.info(f'removing incomplete copy "{file.path}" in {target.name}')
                 if not dry_run:
                     make_parent_writable(target, file.path)
-                    remove_file(os.path.join(target.root, file.path))
+                    remove_file(target.absolute(file.path))
                     target.remove_node(file)
 
 
@@ -33,7 +34,7 @@ def clean_old_files(targets: List[BackupTarget], dry_run: bool = False):
             continue
         log.info(f'removing old files in {target.name}')
         for file in target.get_obsolete():
-            path = os.path.join(target.root, file.path)
+            path = target.absolute(file.path)
             log.debug(f'removing file "{file.path}" in {target.name}')
             if not dry_run:
                 make_parent_writable(target, file.path)
@@ -50,10 +51,10 @@ def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool = False):
                 continue
             if node.path == "":
                 continue  # do not remove root path...
-            if any(skipped.startswith(node.path + os.sep) for skipped in target.skipped):
+            if any(skipped.startswith(node.path + '/') for skipped in target.skipped):
                 continue  # not empty on disk, contains an ignored directory
             log.debug(f'removing {node.path} in {target.name}')
             if not dry_run:
                 make_parent_writable(target, node.path)
-                os.rmdir(os.path.join(target.root, node.path))
+                os.rmdir(target.absolute(node.path))
                 target.remove_node(node)

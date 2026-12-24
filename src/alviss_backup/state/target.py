@@ -1,7 +1,8 @@
 import logging
 import os
+import posixpath
 import uuid
-from pathlib import Path
+from pathlib import PurePosixPath
 from typing import Callable, Dict, List, Optional, Set
 
 from alviss_backup.constants import target_state_file, target_id_file
@@ -24,7 +25,7 @@ class BackupTarget(Tree):
         self.reserved_size: int = reserved_size
         self.block_size: int = block_size
         if self.is_available():
-            self.block_size = disk_block_size(os.path.join(self.root, target_state_file))
+            self.block_size = disk_block_size(self.absolute(target_state_file))
         # transient, excluded from the serialized state by StateEncoder
         self.dirs_pending_mtime: Set[str] = set()
         # directories which are temporarily writable during a run and get their permissions applied at the end
@@ -37,10 +38,10 @@ class BackupTarget(Tree):
         return self._check_identity()
 
     def _check_identity(self) -> bool:
-        if not os.path.exists(os.path.join(self.root, target_state_file)):
+        if not os.path.exists(self.absolute(target_state_file)):
             return False
         try:
-            with open(os.path.join(self.root, target_id_file)) as f:
+            with open(self.absolute(target_id_file)) as f:
                 if self.id and f.read().strip() == self.id:
                     return True
         except OSError:
@@ -49,10 +50,10 @@ class BackupTarget(Tree):
         return False
 
     def touch_state_file(self):
-        with open(os.path.join(self.root, target_state_file), 'w') as _f:
+        with open(self.absolute(target_state_file), 'w') as _f:
             # file has been toched by open call
             pass
-        BackupTarget._write_id_file(self.root, self.id)
+        BackupTarget._write_id_file(self.absolute(''), self.id)
 
     def refresh(self, may_skip: Callable[[str], bool] = lambda path: False):
         if not self.is_available():
@@ -84,10 +85,10 @@ class BackupTarget(Tree):
             raise ValueError(f"File in target without parent directory: {node.path}")
         if self.get(node.path):
             raise ValueError(f"File already exists in target: {node.path}")
-        parent.children.append(os.path.basename(node.path))
+        parent.children.append(posixpath.basename(node.path))
         # mark directory so mtime will be re-set after copy operations finished
         self.dirs_pending_mtime.add(parent.path)
-        absolute_path = os.path.join(self.root, node.path)
+        absolute_path = self.absolute(node.path)
         os_stat = os.stat(absolute_path, follow_symlinks=False)
         node.size_on_disk = size_on_disk(absolute_path, os_stat)
         self.used_size += node.get_size_on_disk()
@@ -97,7 +98,7 @@ class BackupTarget(Tree):
         parent = self.parent(node.path)
         if not parent:
             raise ValueError(f"File in target without parent directory: {node.path}")
-        basename = os.path.basename(node.path)
+        basename = posixpath.basename(node.path)
         if basename in parent.children:
             parent.children.remove(basename)
         # mark directory so mtime will be re-set after copy operations finished
@@ -113,7 +114,7 @@ class BackupTarget(Tree):
         elif existing:
             raise ValueError(f"Move to existing file: {new_path}")
         file.path = new_path
-        file.depth = len(Path(new_path).parents) - 1
+        file.depth = len(PurePosixPath(new_path).parents) - 1
         self.add_node(file)
 
     def paths_with_backed_up_files(self) -> Set[str]:
@@ -127,7 +128,7 @@ class BackupTarget(Tree):
                 paths.add(path)
                 if path == "":
                     break
-                path = os.path.dirname(path)
+                path = posixpath.dirname(path)
         return paths
 
     def get_backed_up(self) -> List[FileNode]:

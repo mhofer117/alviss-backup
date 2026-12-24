@@ -1,5 +1,5 @@
 import fnmatch
-import os
+import posixpath
 import stat
 import sys
 from datetime import datetime
@@ -33,7 +33,7 @@ def match(query: str, target: BackupTarget, root: Optional[DirNode] = None) -> L
         if query_part == '':
             return [start_node]
         for node in target.children(start_node):
-            if fnmatch.fnmatch(os.path.basename(node.path), query_part):
+            if fnmatch.fnmatch(posixpath.basename(node.path), query_part):
                 if not query_parts:
                     result.append(node)
                 elif isinstance(node, DirNode):
@@ -90,7 +90,7 @@ def print_matches(matches: dict, target_name: str):
                 mtime.strftime('%b'),
                 mtime.strftime('%d'),
                 f'{year}',
-                escape(os.path.basename(node.path)),
+                escape(posixpath.basename(node.path)),
             ]
             table.add_row(*columns)
         alviss_backup.logging.stdout.print(table)

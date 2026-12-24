@@ -23,7 +23,7 @@ def sync_pending_directory_times(targets: List[BackupTarget], dry_run):
                 # do not sync mtime of archive directories itself
                 continue
             log.debug(f'updating mtime of {node.path} in {target.name}')
-            dst = os.path.join(target.root, node.path)
+            dst = target.absolute(node.path)
             if not dry_run:
                 os.utime(dst, (node.mtime, node.mtime))
         target.dirs_pending_mtime = set()
@@ -46,7 +46,7 @@ def sync_directory_times_from_source(targets: List[BackupTarget], source_tree: T
                 continue
             if abs(node.mtime - source.mtime) > mtime_tolerance:
                 log.debug(f'updating mtime of {node.path} in {target.name}')
-                dst = os.path.join(target.root, node.path)
+                dst = target.absolute(node.path)
                 if not dry_run:
                     os.utime(dst, (source.mtime, source.mtime))
                 target.dirs_pending_mtime.discard(node.path)

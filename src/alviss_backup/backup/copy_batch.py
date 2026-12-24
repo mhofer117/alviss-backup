@@ -47,7 +47,7 @@ class CopyBatch:
             # not a failure, the file vanished since the scan or is a special file like a pipe
             log.warning(f'not a file or symlink, skipping: {src}')
             return
-        dst = os.path.join(self.target.root, file.path)
+        dst = self.target.absolute(file.path)
         if os.path.isdir(dst) and not os.path.islink(dst):
             if os.listdir(dst):
                 log.warning(f'dst is a directory with content, cannot copy file to: {dst}')

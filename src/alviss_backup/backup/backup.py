@@ -1,5 +1,4 @@
 import logging
-import os
 import sys
 from typing import Callable, List, Tuple
 
@@ -72,7 +71,7 @@ def backup(
                     if not original:
                         log.warning(f"source file not found in tree: {file.path}")
                         continue
-                    src = os.path.join(source_tree.root, file.path)
+                    src = source_tree.absolute(file.path)
                     # create required directories
                     create_path_for_file(target, file.path, source_tree, dry_run=dry_run)
                     progress: Callable[[int], None] = lambda chunk: target_progress.update(files_task, advance=chunk)

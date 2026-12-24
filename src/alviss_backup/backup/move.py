@@ -1,6 +1,7 @@
 import filecmp
 import logging
 import os
+import posixpath
 import shutil
 import time
 import uuid
@@ -31,8 +32,8 @@ def verify_moves(targets: List[BackupTarget], source_tree: Tree):
             if not original:
                 log.warning(f"source file not found in tree: {file.moved_to}")
                 continue
-            source_path = os.path.join(source_tree.root, file.moved_to)
-            if _same_content(source_path, os.path.join(target.root, file.path)):
+            source_path = source_tree.absolute(file.moved_to)
+            if _same_content(source_path, target.absolute(file.path)):
                 continue
             log.info(f"file does not match source, not moving: {file.path} to {file.moved_to} in {target.name}")
             file.state = BackupState.OBSOLETE
@@ -79,7 +80,7 @@ def _is_movable(file: FileNode, source_tree: Tree) -> bool:
 
 def _staging_name(path: str) -> str:
     """Temporary name which keeps the file recognisable in case it is left behind."""
-    name = os.path.basename(path)
+    name = posixpath.basename(path)
     if name.startswith(move_staging_prefix):
         name = name[len(move_staging_prefix) + 33:]  # leftover of an earlier run, drop its prefix and id
     while len(os.fsencode(name)) > max_staged_name_bytes:
@@ -89,8 +90,8 @@ def _staging_name(path: str) -> str:
 
 
 def _move(target: BackupTarget, file: FileNode, new_path: str):
-    src = os.path.join(target.root, file.path)
-    dst = os.path.join(target.root, new_path)
+    src = target.absolute(file.path)
+    dst = target.absolute(new_path)
     # the tree does not know about e.g. case-insensitive filesystems, so check the disk as well
     if os.path.lexists(dst):
         raise FileExistsError(f'not overwriting "{dst}" with "{src}"')

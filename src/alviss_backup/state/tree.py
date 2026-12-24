@@ -1,6 +1,7 @@
 import logging
 import math
 import os
+import posixpath
 import stat
 import sys
 from enum import Enum
@@ -39,7 +40,7 @@ class TreeNode:
         depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int]
     ):
         self.type: NodeType = _type
-        self.path: str = path  # relative to the tree root
+        self.path: str = path  # relative to the tree root, with / on all systems, see Tree.absolute
         self.depth: int = depth
         self.size: int = size
         self.mtime: float = mtime
@@ -153,6 +154,12 @@ class Tree:
         self.skipped: Set[str] = set()
         self._add_all(nodes)
 
+    def absolute(self, path: str) -> str:
+        """The path on disk of a node path. Node paths must not be joined to the root in any other way."""
+        root = long_path(self.root)
+        # windows does not accept / in long paths
+        return os.path.join(root, path.replace('/', os.sep)) if path else root
+
     def _add(self, node: TreeNode):
         self._nodes[node.path] = node
 
@@ -206,7 +213,7 @@ class Tree:
     def children(self, node: DirNode) -> List[TreeNode]:
         children: List[TreeNode] = []
         for child in node.children:
-            child_found = self.get(os.path.join(node.path, child))
+            child_found = self.get(posixpath.join(node.path, child))
             if not child_found:
                 raise ValueError(f"Could not find child '{child}' in '{node.path}'")
             children.append(child_found)
@@ -222,7 +229,7 @@ class Tree:
         return files
 
     def parent(self, path: str) -> Optional[DirNode]:
-        parent = self.get_dir(os.path.dirname(path))
+        parent = self.get_dir(posixpath.dirname(path))
         return parent
 
     def refresh(self, may_skip: Callable[[str], bool] = lambda path: False):
@@ -235,12 +242,12 @@ class Tree:
                 self.skipped.add(path)
                 return
             log.error(
-                f'cannot read directory "{os.path.join(self.root, path)}", '
+                f'cannot read directory "{os.path.normpath(os.path.join(self.root, path))}", '
                 f'fix its permissions or exclude it with --exclude'
             )
             sys.exit(1)
 
-        self._add_all(Tree._build(long_path(self.root), on_unreadable))
+        self._add_all(Tree._build(self.absolute(''), on_unreadable))
 
     def calculate_actual_disk_used(self) -> int:
         used_size = 0
@@ -278,7 +285,7 @@ class Tree:
             nodes.append(DirNode(
                 relpath,
                 depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=calculated_size_on_disk,
-                children=[os.path.basename(c.path) for c in direct_children]
+                children=[posixpath.basename(c.path) for c in direct_children]
             ))
             nodes.extend(children)
         else:
@@ -304,7 +311,7 @@ class Tree:
         entry: os.DirEntry
         entry_stat: os.stat_result
         for entry, entry_stat in entries:
-            relpath: str = os.path.join(from_root, entry.name)
+            relpath: str = posixpath.join(from_root, entry.name)
             calculated_size_on_disk: int = size_on_disk(os.path.join(path, entry.name), entry_stat)
             nodes.extend(
                 Tree._process_node(

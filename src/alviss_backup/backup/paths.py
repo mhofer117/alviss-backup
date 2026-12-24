@@ -1,6 +1,7 @@
 import logging
 import os
-from pathlib import Path
+import posixpath
+from pathlib import PurePosixPath
 from typing import List, Optional
 
 from alviss_backup.state import Tree, BackupTarget, DirNode
@@ -24,14 +25,14 @@ def create_path_for_file(
         while parents:
             _create_path(parents.pop(), target, root, dry_run)
     if source_archive_prefix:
-        file_relative_path = os.path.relpath(file_path, source_archive_prefix)
+        file_relative_path = posixpath.relpath(file_path, source_archive_prefix)
         parents: List[str] = _extract_directories_from_path(file_relative_path, False)
     else:
         parents: List[str] = _extract_directories_from_path(file_path, False)
     while parents:
         path = parents.pop()
         if source_archive_prefix:
-            source_path = os.path.join(source_archive_prefix, path)
+            source_path = posixpath.join(source_archive_prefix, path)
             source = source_tree.get_dir(source_path)
             if not source:
                 raise ValueError(f"Source directory not found for path: {source_path}")
@@ -40,12 +41,12 @@ def create_path_for_file(
             if not source:
                 raise ValueError(f"Source directory not found for path: {path}")
         if target_archive_prefix:
-            path = os.path.join(target_archive_prefix, path)
+            path = posixpath.join(target_archive_prefix, path)
         _create_path(path, target, source, dry_run)
 
 
 def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool = False):
-    dst = os.path.join(target.root, path)
+    dst = target.absolute(path)
     existing: Optional[DirNode] = target.get_dir(path)
     if not existing:
         if not dry_run:
@@ -55,8 +56,8 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
             set_permissions(dst, source.mode, source.uid, source.gid)
             node = DirNode(
                 path,
-                depth=len(Path(path).parents) - 1, size=source.size, mtime=source.mtime, mode=source.mode, uid=source.uid,
-                gid=source.gid, _size_on_disk=None,
+                depth=len(PurePosixPath(path).parents) - 1, size=source.size, mtime=source.mtime, mode=source.mode,
+                uid=source.uid, gid=source.gid, _size_on_disk=None,
                 children=[]
             )
             target.add_node(node)
@@ -80,7 +81,7 @@ def _extract_directories_from_path(from_path: str, is_dir: bool) -> List[str]:
     if is_dir:
         parents.append(path)
     while path != "":
-        path = os.path.dirname(path)
+        path = posixpath.dirname(path)
         parents.append(path)
     parents.pop()  # pop root path
     return parents

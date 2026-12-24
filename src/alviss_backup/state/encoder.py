@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Optional
 
 from alviss_backup.constants import target_state_file
-from alviss_backup.util import flush_drive_cache, short_path
+from alviss_backup.util import flush_drive_cache
 from .state import State
 from .tree import Tree, TreeNode
 
@@ -33,9 +33,8 @@ def save_state(state: State, state_file_path: Path):
     for target in state.targets:
         if not target.is_available():
             continue
-        state_file = os.path.join(target.root, target_state_file)
-        log.info(f'saving target state file {state_file}')
-        _atomic_write(state_file, state_encoded)
+        log.info(f'saving target state file {os.path.join(target.root, target_state_file)}')
+        _atomic_write(target.absolute(target_state_file), state_encoded)
 
 
 def _atomic_write(path: str, content: str):
@@ -63,8 +62,7 @@ class StateEncoder(JSONEncoder):
         if isinstance(o, State):
             return {'@type': o.__class__.__name__, **o.__dict__}
         if isinstance(o, Tree):
-            data = {k: v for k, v in o.__dict__.items() if k not in self.transient}
-            return {**data, 'root': short_path(o.root)}
+            return {k: v for k, v in o.__dict__.items() if k not in self.transient}
         if isinstance(o, TreeNode):
             return o.__dict__
         return json.JSONEncoder.default(self, o)
