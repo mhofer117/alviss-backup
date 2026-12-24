@@ -150,7 +150,7 @@ class Tree:
     def __init__(self, root: str, nodes: List[TreeNode]):
         self.root = root
         self._nodes: dict = {}
-        # directories which could not be read and are ignored, not part of the tree
+        # ignored because they could not be read or were deleted while being read, not part of the tree
         self.skipped: Set[str] = set()
         # junctions (windows) which were not followed, not part of the tree either
         self.junctions: Set[str] = set()
@@ -263,6 +263,8 @@ class Tree:
             if not skip_vanished:
                 raise error
             log.warning(f'deleted during the scan, skipping: {os.path.normpath(os.path.join(self.root, path))}')
+            # it may have been renamed and missed under its new name, so its backup must not be removed in this run
+            self.skipped.add(path)
 
         def enter_junction(disk_path: str, path: str, parents: Tuple[str, ...]) -> Optional[Tuple[str, ...]]:
             """
