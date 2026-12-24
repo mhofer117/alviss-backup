@@ -5,7 +5,7 @@ import posixpath
 import stat
 import sys
 from enum import Enum
-from typing import Callable, List, Optional, Set
+from typing import Callable, Iterable, List, Optional, Set, Tuple
 
 from alviss_backup.constants import mtime_tolerance
 from alviss_backup.util import long_path, size_on_disk
@@ -152,6 +152,8 @@ class Tree:
         self._nodes: dict = {}
         # directories which could not be read and are ignored, not part of the tree
         self.skipped: Set[str] = set()
+        # junctions (windows) which were not followed, not part of the tree either
+        self.junctions: Set[str] = set()
         self._add_all(nodes)
 
     def absolute(self, path: str) -> str:
@@ -232,10 +234,19 @@ class Tree:
         parent = self.get_dir(posixpath.dirname(path))
         return parent
 
-    def refresh(self, may_skip: Callable[[str], bool] = lambda path: False):
-        """Loads the tree from disk. An unreadable directory aborts, unless may_skip allows to ignore it."""
+    def refresh(
+        self, may_skip: Callable[[str], bool] = lambda path: False, *,
+        follow_junctions: bool = True, loop_roots: Iterable[str] = ()
+    ):
+        """
+        Loads the tree from disk. An unreadable directory aborts, unless may_skip allows to ignore it.
+        Junctions are followed unless this leads into a loop or into one of the loop_roots.
+        With follow_junctions=False they are only collected in self.junctions.
+        """
         self._nodes: dict = {}
         self.skipped = set()
+        self.junctions = set()
+        real_loop_roots = [os.path.realpath(long_path(root)) for root in loop_roots]
 
         def on_unreadable(path: str):
             if path and may_skip(path):
@@ -243,11 +254,33 @@ class Tree:
                 return
             log.error(
                 f'cannot read directory "{os.path.normpath(os.path.join(self.root, path))}", '
-                f'fix its permissions or exclude it with --exclude'
+                f'make it accessible or exclude it with --exclude'
             )
             sys.exit(1)
 
-        self._add_all(Tree._build(self.absolute(''), on_unreadable))
+        def enter_junction(disk_path: str, path: str, parents: Tuple[str, ...]) -> Optional[Tuple[str, ...]]:
+            """
+            parents are the real directories which contain the junctions followed to get here.
+            Returns them including the one of this junction, or None if the junction must not be followed.
+            """
+            if not follow_junctions:
+                self.junctions.add(path)
+                return None
+            if not os.path.exists(disk_path):
+                on_unreadable(path)
+                return None
+            real = os.path.realpath(disk_path)
+            parents = (*parents, os.path.realpath(os.path.dirname(disk_path)))
+            if any(Tree._is_within(parent, real) for parent in parents) \
+                    or any(Tree._is_within(real, root) or Tree._is_within(root, real) for root in real_loop_roots):
+                log.log(
+                    logging.DEBUG if may_skip(path) else logging.WARNING,
+                    f'not following junction "{os.path.normpath(os.path.join(self.root, path))}", it leads into a loop'
+                )
+                return None
+            return parents
+
+        self._add_all(Tree._build(self.absolute(''), on_unreadable, enter_junction))
 
     def calculate_actual_disk_used(self) -> int:
         used_size = 0
@@ -256,15 +289,18 @@ class Tree:
         return used_size
 
     @staticmethod
-    def _build(path: str, on_unreadable: Callable[[str], None]) -> List[TreeNode]:
+    def _build(path: str, on_unreadable: Callable[[str], None], enter_junction: Callable) -> List[TreeNode]:
         entry_stat = os.stat(path, follow_symlinks=False)
         calculated_size_on_disk: int = size_on_disk(path, entry_stat)
-        return Tree._process_node(path, True, entry_stat, "", -1, calculated_size_on_disk, on_unreadable)
+        return Tree._process_node(
+            path, True, entry_stat, "", -1, calculated_size_on_disk, on_unreadable, enter_junction, ()
+        )
 
     @staticmethod
     def _process_node(
         path: str, is_dir: bool, entry_stat: os.stat_result, relpath, depth: int,
-        calculated_size_on_disk: int, on_unreadable: Callable[[str], None]
+        calculated_size_on_disk: int, on_unreadable: Callable[[str], None], enter_junction: Callable,
+        junction_parents: Tuple[str, ...]
     ) -> List[TreeNode]:
         nodes: List[TreeNode] = []
         size: int = entry_stat.st_size
@@ -277,7 +313,8 @@ class Tree:
             gid: int = entry_stat.st_gid
         if is_dir:
             children: Optional[List[TreeNode]] = Tree._walk_dir(
-                path, from_root=relpath, depth=depth + 1, on_unreadable=on_unreadable
+                path, from_root=relpath, depth=depth + 1, on_unreadable=on_unreadable,
+                enter_junction=enter_junction, junction_parents=junction_parents
             )
             if children is None:
                 return []
@@ -298,7 +335,8 @@ class Tree:
 
     @staticmethod
     def _walk_dir(
-        path: str, from_root: str, depth: int, on_unreadable: Callable[[str], None]
+        path: str, from_root: str, depth: int, on_unreadable: Callable[[str], None], enter_junction: Callable,
+        junction_parents: Tuple[str, ...]
     ) -> Optional[List[TreeNode]]:
         """Returns None for an unreadable directory which is to be ignored."""
         try:
@@ -313,13 +351,30 @@ class Tree:
         for entry, entry_stat in entries:
             relpath: str = posixpath.join(from_root, entry.name)
             calculated_size_on_disk: int = size_on_disk(os.path.join(path, entry.name), entry_stat)
+            parents = junction_parents
+            if Tree._is_junction(entry_stat):
+                parents = enter_junction(entry.path, relpath, junction_parents)
+                if parents is None:
+                    continue
             nodes.extend(
                 Tree._process_node(
                     entry.path, entry.is_dir(follow_symlinks=False), entry_stat, relpath, depth, calculated_size_on_disk,
-                    on_unreadable
+                    on_unreadable, enter_junction, parents
                 )
             )
         return nodes
+
+    @staticmethod
+    def _is_junction(entry_stat: os.stat_result) -> bool:
+        # os.path.isjunction needs python 3.12. Both attributes only exist on windows
+        tag = getattr(entry_stat, 'st_reparse_tag', 0)
+        return bool(tag) and tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+
+    @staticmethod
+    def _is_within(path: str, directory: str) -> bool:
+        """Whether path is the directory or located inside it, both have to be real paths."""
+        path, directory = os.path.normcase(path), os.path.normcase(directory)
+        return path == directory or path.startswith(directory.rstrip(os.sep) + os.sep)
 
     @staticmethod
     def from_json(json_dct: dict):

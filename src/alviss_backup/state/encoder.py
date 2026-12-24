@@ -56,7 +56,7 @@ def _atomic_write(path: str, content: str):
 
 
 class StateEncoder(JSONEncoder):
-    transient = ('dirs_pending_mtime', 'dirs_pending_mode', 'skipped')
+    transient = ('dirs_pending_mtime', 'dirs_pending_mode', 'skipped', 'junctions')
 
     def default(self, o):
         if isinstance(o, State):

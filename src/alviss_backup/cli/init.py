@@ -91,7 +91,9 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: List
     print(f'Calculating total size of {path}')
     _total, _used, free = disk_usage(path)
     existing_files = Tree(path, [])
-    existing_files.refresh(may_skip=warn_unreadable_directory)
+    existing_files.refresh(may_skip=warn_unreadable_directory, follow_junctions=False)
+    for junction in sorted(existing_files.junctions):
+        log.warning(f'not following junction "{junction}" in the target, "backup" aborts if it is in the way')
     if path != previous_root:
         warn_about_existing_files(existing_files)
     max_calculated_size = free + existing_files.calculate_actual_disk_used()

@@ -61,8 +61,10 @@ class BackupTarget(Tree):
             return
         log.info(f'loading file tree from target {self.name} at {self.root}')
         new_nodes: Tree = Tree(self.root, [])
-        new_nodes.refresh(may_skip)
+        # content behind a junction is outside of the target, it must never be modified
+        new_nodes.refresh(may_skip, follow_junctions=False)
         self.skipped = new_nodes.skipped
+        self.junctions = new_nodes.junctions
         for old_node in self.all():
             if not new_nodes.get(old_node.path):
                 self._remove(old_node)

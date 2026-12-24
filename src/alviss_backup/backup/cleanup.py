@@ -51,8 +51,8 @@ def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool = False):
                 continue
             if node.path == "":
                 continue  # do not remove root path...
-            if any(skipped.startswith(node.path + '/') for skipped in target.skipped):
-                continue  # not empty on disk, contains an ignored directory
+            if any(skipped.startswith(node.path + '/') for skipped in target.skipped | target.junctions):
+                continue  # not empty on disk, contains an ignored directory or junction
             log.debug(f'removing {node.path} in {target.name}')
             if not dry_run:
                 make_parent_writable(target, node.path)

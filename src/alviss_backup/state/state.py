@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from pydantic import AfterValidator
-from typing import Annotated, List, Optional
+from typing import Annotated, Callable, List, Optional
 
 import typer
 
@@ -44,15 +44,35 @@ class State:
         def is_excluded_directory(path: str) -> bool:
             return any(pattern.search(path) or pattern.search(path + '/') for pattern in exclude_patterns)
 
-        self.tree.refresh(may_skip=is_excluded_directory)
+        self.tree.refresh(may_skip=is_excluded_directory, loop_roots=[target.root for target in self.targets])
         for target in self.targets:
             target.refresh(may_skip=is_excluded_directory)
+            self._check_junctions(target, is_excluded_directory)
         self.update_states(excludes)
         state_file_size = self.estimate_state_file_size()
         for target in self.targets:
             # state file should only grow 3 times in extreme cases, but we want to be on the safer side
             # ignore possible issues due to small file / big disk block sizes for now
             target.reserved_size = state_file_size * 3
+
+    def _check_junctions(self, target: BackupTarget, is_excluded: Callable[[str], bool]):
+        """Junctions on targets are left alone. Aborts if the backup would need the path of one."""
+        if not target.junctions:
+            return
+        # normcase, because windows does not distinguish upper and lower case
+        source = {os.path.normcase(node.path): node for node in self.tree.all()}
+        archive = os.path.normcase(archive_directory)
+        for path in sorted(target.junctions):
+            if is_excluded(path):
+                target.skipped.add(path)
+                continue
+            parts = os.path.normcase(path).split(os.sep)
+            parents = [source.get(os.sep.join(parts[:length])) for length in range(1, len(parts))]
+            junction = os.path.normpath(os.path.join(target.root, path))
+            if parts[0] == archive or os.sep.join(parts) in source or any(isinstance(p, FileNode) for p in parents):
+                log.error(f'junction "{junction}" is in the way of the backup, remove it or exclude it with --exclude')
+                exit(1)
+            log.warning(f'not following junction "{junction}" in target {target.name}, leaving it as it is')
 
     def estimate_state_file_size(self) -> int:
         # Upper-bound estimate of the serialized state size, avoiding a full (expensive) serialization.
