@@ -1,5 +1,32 @@
 # alvíss-backup
 
+Backup one big directory to multiple disks that can be unmounted when full.
+
+## usage
+````
+uv run alviss-backup init STATE_FILE --root SOURCE_DIR    # assistant to add, modify and remove targets
+uv run alviss-backup backup STATE_FILE [--archive]
+````
+See `uv run alviss-backup --help` and `uv run alviss-backup COMMAND --help` for all commands and options.
+
+* target directories are managed by alviss: files which are not in the source are deleted,
+  or moved to `.alviss-archive` with `--archive`
+* options like `--archive` or `--exclude` are not remembered, pass them on every run
+* `--exclude` and `--archive-exclude` are matched against paths relative to the source, written with `/` on all systems
+* `backup` exits with 1 if it was aborted or if not everything could be backed up
+* ext4 disks usually contain an unreadable `lost+found` directory, exclude it with `--exclude '^lost\+found'`
+* Windows junctions in the source are followed like directories, unless this would lead into a loop or into a target.
+  Junctions on targets are never followed, `backup` aborts if one is in the way
+
+## known issues and limitations
+* old versions of changed files are deleted (archived with `--archive`) before the new version is copied.
+  If that copy fails or does not fit, there is no current backup of the file until a later run succeeds
+* with `--bundle-depth`, a bundle which does not fit on any target is not backed up, even if its files would fit
+  individually
+* empty directories are not backed up
+* power-loss safety relies on the disk carrying out flush requests. Some disks and USB adapters don't, and Windows has
+  a per-disk option to turn flushing off
+
 ## development
 requires [uv](https://docs.astral.sh/uv/)
 ````
@@ -26,6 +53,7 @@ uv sync
 * [ ] search/list targets
 * [ ] restore, partial restore
     * [ ] allow providing a list of files to restore from a textfile (use-case mergerfs, would need a seperate script during backups to create the list for individual disks - not part of alviss but may provide a hint and example in the readme)
+* [ ] archive pruning
 * [ ] robust duplicate detection using hashes in addition to size and mtime?
 * [ ] try to keep directories on one target (independent of depth)
 * [ ] package and deploy to pip / docker registry
