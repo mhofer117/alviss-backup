@@ -40,18 +40,35 @@ class BackupTarget(Tree):
     def _check_identity(self) -> bool:
         if not os.path.exists(self.absolute(target_state_file)):
             return False
-        try:
-            with open(self.absolute(target_id_file)) as f:
-                if self.id and f.read().strip() == self.id:
-                    return True
-        except OSError:
-            pass
+        if self.id and BackupTarget.read_id(self.absolute('')) == self.id:
+            return True
         log.warning(f'target {self.name} at {self.root} has a different identity, treating as offline')
         return False
 
+    @staticmethod
+    def read_id(root: str) -> Optional[str]:
+        """The id of the target which is stored in the directory, None if there is none or it is not readable."""
+        try:
+            with open(os.path.join(root, target_id_file)) as f:
+                return f.read().strip() or None
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    @staticmethod
+    def is_target_directory(root: str) -> bool:
+        """Whether the directory was already set up as a target, even if its id is damaged."""
+        return any(os.path.lexists(os.path.join(root, name)) for name in (target_state_file, target_id_file))
+
+    def replace_disk(self, root: str):
+        """Continues the target on another disk. Nothing is known about its content until it is scanned."""
+        self.id = uuid.uuid4().hex  # the previous disk keeps its id
+        self.root = root
+        self._nodes = {}
+        self.used_size = 0
+
     def touch_state_file(self):
-        with open(self.absolute(target_state_file), 'w') as _f:
-            # file has been toched by open call
+        with open(self.absolute(target_state_file), 'a') as _f:
+            # file has been touched by open call. Existing content is kept until the next save replaces it
             pass
         BackupTarget._write_id_file(self.absolute(''), self.id)
 
@@ -63,6 +80,10 @@ class BackupTarget(Tree):
         new_nodes: Tree = Tree(self.root, [])
         # content behind a junction is outside of the target, it must never be modified
         new_nodes.refresh(may_skip, follow_junctions=False)
+        if not self.is_available():
+            # the scan may have found an empty mount point, the files on the disk must not be taken as deleted
+            log.warning(f'target went offline while it was scanned: {self.name} at {self.root}')
+            return
         self.skipped = new_nodes.skipped
         self.junctions = new_nodes.junctions
         for old_node in self.all():

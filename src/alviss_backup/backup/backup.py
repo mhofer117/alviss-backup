@@ -20,9 +20,10 @@ log = logging.getLogger("rich")
 
 
 def backup(
-    files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_tree: Tree, dry_run: bool = False
+    files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_tree: Tree, check_source: Callable[[], None],
+    dry_run: bool = False
 ) -> List[str]:
-    """Returns the files which could not be backed up."""
+    """Returns the files which could not be backed up. check_source has to abort if the source is offline."""
     failed: List[str] = []
     task_progress = Progress(
         SpinnerColumn(),
@@ -61,9 +62,14 @@ def backup(
                 f"{target.name}:",
                 total=files_size, suffix='', current=current, count=len(files), count_len=len(str(len(files)))
             )
-            batch = CopyBatch(target, failed)
+            batch = CopyBatch(target, failed, check_source)
             try:
-                for file in files:
+                for index, file in enumerate(files):
+                    if not target.is_available():
+                        # an empty mount point may be left, never write to the disk below it
+                        log.error(f'target {target.name} at {target.root} went offline, skipping its remaining files')
+                        failed.extend(f'{remaining.path} ({target.name})' for remaining in files[index:])
+                        break
                     target_progress.update(files_task, suffix=file.path, current=current)
                     current += 1
                     log.debug(f'backing up {file.path} to {target.name}')
@@ -73,7 +79,13 @@ def backup(
                         continue
                     src = source_tree.absolute(file.path)
                     # create required directories
-                    create_path_for_file(target, file.path, source_tree, dry_run=dry_run)
+                    try:
+                        create_path_for_file(target, file.path, source_tree, dry_run=dry_run)
+                    except FileExistsError as error:
+                        # e.g. directories which only differ in upper and lower case, if the target ignores that
+                        log.error(f'cannot create the directory of {file.path} in {target.name}: {error}')
+                        failed.append(f'{file.path} ({target.name})')
+                        continue
                     progress: Callable[[int], None] = lambda chunk: target_progress.update(files_task, advance=chunk)
                     if not dry_run:
                         make_parent_writable(target, file.path)

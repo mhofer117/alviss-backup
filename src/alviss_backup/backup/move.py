@@ -49,10 +49,7 @@ def verify_moves(targets: List[BackupTarget], source_tree: Tree):
                 original.state = BackupState.IGNORE
                 continue
             log.info(f"file does not match source, not moving: {file.path} to {file.moved_to} in {target.name}")
-            file.state = BackupState.OBSOLETE
-            file.removed_at = time.time()
-            file.moved_to = None
-            original.state = BackupState.NOT_BACKED_UP
+            _reject_move(file, original)
 
 
 def perform_moves(targets: List[BackupTarget], source_tree: Tree, dry_run: bool):
@@ -77,8 +74,14 @@ def perform_moves(targets: List[BackupTarget], source_tree: Tree, dry_run: bool)
             # moved_to has already been verified by calling is_movable above, so it is safe to use it here
             # noinspection bad-assignment
             moved_to: str = file.moved_to
-            create_path_for_file(target, moved_to, source_tree)
-            _move(target, file, moved_to)
+            try:
+                create_path_for_file(target, moved_to, source_tree)
+                _move(target, file, moved_to)
+            except FileExistsError as error:
+                # e.g. names which only differ in upper and lower case, if the target ignores that
+                log.error(f'cannot move file to {moved_to} in {target.name}: {error}')
+                _reject_move(file, source_tree.get_file(moved_to))
+                continue
             file.state = BackupState.BACKED_UP
             file.moved_to = None
 
@@ -88,6 +91,14 @@ def _same_content(first: str, second: str) -> bool:
     if os.path.islink(first) or os.path.islink(second):
         return os.path.islink(first) and os.path.islink(second) and os.readlink(first) == os.readlink(second)
     return filecmp.cmp(first, second, shallow=False)
+
+
+def _reject_move(file: FileNode, original: FileNode | None):
+    file.state = BackupState.OBSOLETE
+    file.removed_at = time.time()
+    file.moved_to = None
+    if original:
+        original.state = BackupState.NOT_BACKED_UP
 
 
 def _is_movable(file: FileNode, source_tree: Tree) -> bool:

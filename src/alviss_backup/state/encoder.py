@@ -1,7 +1,9 @@
 import json
 import logging
 import os
+import sys
 import tempfile
+import time
 from json import JSONEncoder
 from pathlib import Path
 from typing import Optional
@@ -12,6 +14,9 @@ from .state import State
 from .tree import Tree, TreeNode
 
 log = logging.getLogger("rich")
+
+# seconds to wait for other processes which are reading the state file
+replace_timeout = 30
 
 
 def init_state(state_file: Path, root: Optional[Path] = None, create: bool = False) -> State:
@@ -46,7 +51,7 @@ def _atomic_write(path: str, content: str):
             f.flush()
             os.fsync(f.fileno())
         flush_drive_cache(temporary_path)
-        os.replace(temporary_path, path)
+        _replace(temporary_path, path)
     except BaseException:
         try:
             os.unlink(temporary_path)
@@ -55,8 +60,21 @@ def _atomic_write(path: str, content: str):
         raise
 
 
+def _replace(src: str, dst: str):
+    """Like os.replace, but waits on windows, which does not replace files while another process reads them."""
+    deadline = time.monotonic() + replace_timeout
+    while True:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if sys.platform != 'win32' or time.monotonic() > deadline:
+                raise
+            time.sleep(0.1)
+
+
 class StateEncoder(JSONEncoder):
-    transient = ('dirs_pending_mtime', 'dirs_pending_mode', 'skipped', 'junctions')
+    transient = ('dirs_pending_mtime', 'dirs_pending_mode', 'skipped', 'junctions', 'device')
 
     def default(self, o):
         if isinstance(o, State):

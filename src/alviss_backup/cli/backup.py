@@ -7,6 +7,7 @@ import alviss_backup.backup
 from alviss_backup.logging import log
 from alviss_backup.state import BackupTarget, BackupState, FileNode, save_state, init_state
 from ._app import app, common_arg_state_file, common_arg_root, common_arg_excludes
+from ._locks import Locks
 
 
 class BundleSort(str, Enum):
@@ -16,6 +17,7 @@ class BundleSort(str, Enum):
 
 @app.command()
 def backup(
+    ctx: typer.Context,
     state_file: common_arg_state_file,
     root: common_arg_root = None,
     excludes: common_arg_excludes = None,
@@ -47,6 +49,9 @@ def backup(
              'are missing in the source.'
     )] = False,
 ):
+    locks = ctx.with_resource(Locks())
+    if not dry_run:
+        locks.add_state_file(state_file)
     state = init_state(state_file, root)
     if magic_files:
         state.magic_files = magic_files
@@ -56,6 +61,8 @@ def backup(
     if not alviss_backup.backup.check_overlaps(state.targets, state.tree.root):
         log.error('nothing was changed. Fix the target paths using "init"')
         raise typer.Exit(1)
+    if not dry_run:
+        locks.add_targets(state.targets)
     # targets which were never scanned only hold foreign files, do not count those as removals
     scanned_targets = [target for target in state.targets if target.all_files()]
     state.refresh(excludes)
@@ -69,6 +76,8 @@ def backup(
         alviss_backup.backup.remove_incomplete_copies(state.targets, dry_run)
         # old versions have to be archived or removed before moved files take their place
         alviss_backup.backup.verify_moves(state.targets, state.tree)
+        # do not remove old versions if the new ones are not accessible anymore
+        state.check_still_available()
         if archive:
             alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
         else:
@@ -96,7 +105,9 @@ def backup(
                 bundles = _bundles.all()
         files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = \
             alviss_backup.backup.plan_bundles(state.targets, bundles)
-        failed: List[str] = alviss_backup.backup.backup(files_for_targets, state.tree, dry_run)
+        failed: List[str] = alviss_backup.backup.backup(
+            files_for_targets, state.tree, state.check_still_available, dry_run
+        )
         alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
     if not dry_run:

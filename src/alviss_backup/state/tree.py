@@ -7,8 +7,7 @@ import sys
 from enum import Enum
 from typing import Callable, Iterable, List, Optional, Set, Tuple
 
-from alviss_backup.constants import mtime_tolerance
-from alviss_backup.util import long_path, size_on_disk
+from alviss_backup.util import long_path, mtimes_equal, size_on_disk
 
 log = logging.getLogger("rich")
 
@@ -138,12 +137,13 @@ class FileNode(TreeNode):
             self.path == other.path and self.size_mtime_equals(other)
 
     def size_mtime_equals(self, other: object):
+        """To be called on the file in the target, with the one in the source as argument."""
         if not isinstance(other, FileNode) or self.link_target != other.link_target:  # None for regular files
             return False
         # windows cannot set the modification time of symlinks, their target has to be enough there
         if self.link_target is not None and os.utime not in os.supports_follow_symlinks:
             return True
-        return abs(self.mtime - other.mtime) <= mtime_tolerance and self.size == other.size
+        return self.size == other.size and mtimes_equal(self.mtime, other.mtime)
 
 
 class Tree:
@@ -154,6 +154,8 @@ class Tree:
         self.skipped: Set[str] = set()
         # junctions (windows) which were not followed, not part of the tree either
         self.junctions: Set[str] = set()
+        # the file system of the root when it was loaded from disk
+        self.device: Optional[int] = None
         self._add_all(nodes)
 
     def absolute(self, path: str) -> str:
@@ -244,6 +246,7 @@ class Tree:
         Junctions are followed unless this leads into a loop or into one of the loop_roots.
         With follow_junctions=False they are only collected in self.junctions.
         """
+        self.device = os.stat(self.absolute('')).st_dev
         self._nodes: dict = {}
         self.skipped = set()
         self.junctions = set()
@@ -290,6 +293,13 @@ class Tree:
             return parents
 
         self._add_all(Tree._build(self.absolute(''), on_unreadable, on_vanished, enter_junction))
+
+    def is_still_available(self) -> bool:
+        """Returns False if the root disappeared since the last refresh, or is on another file system (unmounted)."""
+        try:
+            return os.stat(self.absolute('')).st_dev == self.device
+        except OSError:
+            return False
 
     def calculate_actual_disk_used(self) -> int:
         used_size = 0

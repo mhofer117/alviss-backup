@@ -17,12 +17,19 @@ See `uv run alviss-backup --help` and `uv run alviss-backup COMMAND --help` for 
 * ext4 disks usually contain an unreadable `lost+found` directory, exclude it with `--exclude '^lost\+found'`
 * Windows junctions in the source are followed like directories, unless this would lead into a loop or into a target.
   Junctions on targets are never followed, `backup` aborts if one is in the way
+* `init`, `backup` and `refresh` lock the state file and all online targets, so that only one of them runs at a time.
+  An empty `STATE_FILE.lock` is left next to the state file
 
 ## known issues and limitations
 * old versions of changed files are deleted (archived with `--archive`) before the new version is copied.
   If that copy fails or does not fit, there is no current backup of the file until a later run succeeds
 * with `--bundle-depth`, a bundle which does not fit on any target is not backed up, even if its files would fit
   individually
+* files which seem to have been moved are recognized by size and modification time, their content is only compared once
+  the target is online. Until then, a new file which happens to match a deleted file on an offline target counts as
+  backed up, although there is no copy of it
+* names which only differ in upper and lower case cannot be stored together on a target which ignores the case
+  (usually exFAT, NTFS and APFS). `backup` reports all but one of them as failed
 * empty directories are not backed up
 * power-loss safety relies on the disk carrying out flush requests. Some disks and USB adapters don't, and Windows has
   a per-disk option to turn flushing off

@@ -35,6 +35,13 @@ class State:
                 exit(1)
         return True
 
+    def check_still_available(self):
+        """Aborts if the source went offline since it was scanned, files which are missing now were not deleted then."""
+        self.check_available()
+        if not self.tree.is_still_available():
+            log.error(f'source went offline: {self.tree.root}')
+            exit(1)
+
     def refresh(self, excludes: Optional[List[str]]):
         self.check_available()
         self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
@@ -49,7 +56,7 @@ class State:
             may_skip=is_excluded_directory, loop_roots=[target.root for target in self.targets], skip_vanished=True
         )
         # if the source went offline during the scan, its files must not be taken as deleted
-        self.check_available()
+        self.check_still_available()
         for target in self.targets:
             target.refresh(may_skip=is_excluded_directory)
             self._check_junctions(target, is_excluded_directory)

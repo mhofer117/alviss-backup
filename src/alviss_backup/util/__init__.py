@@ -7,3 +7,5 @@ from .flush_drive_cache import flush_drive_cache
 from .remove_file import remove_file
 from .set_permissions import set_permissions
 from .long_path import long_path
+from .file_lock import FileLock
+from .mtimes_equal import mtimes_equal
