@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-pytest.register_assert_rewrite('harness')
+pytest.register_assert_rewrite("harness")
 
 from harness import Sandbox  # ruff: ignore[E402]
 

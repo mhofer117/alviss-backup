@@ -24,21 +24,21 @@ log = alviss_backup.logging.log
 
 
 def match(query: str, target: BackupTarget, root: DirNode | None = None) -> list[TreeNode]:
-    query_parts = query.rstrip('/').split('/')
-    start_node: DirNode | None = root or target.get_dir('')
+    query_parts = query.rstrip("/").split("/")
+    start_node: DirNode | None = root or target.get_dir("")
     if not start_node:
         return []  # nothing has been backed up to this target yet
     result: list[TreeNode] = []
     if query_parts:
         query_part = query_parts.pop(0)
-        if query_part == '':
+        if query_part == "":
             return [start_node]
         for node in target.children(start_node):
             if fnmatch.fnmatch(posixpath.basename(node.path), query_part):
                 if not query_parts:
                     result.append(node)
                 elif isinstance(node, DirNode):
-                    result += match('/'.join(query_parts), target, node)
+                    result += match("/".join(query_parts), target, node)
     return result
 
 
@@ -61,21 +61,21 @@ def print_matches(matches: dict, target_name: str):
     for parent_dir, target_matches in matches.items():
         path = parent_dir.path
         if not path:
-            path = '.'
+            path = "."
         table = Table(
-            title=escape(f'\n{path} ({target_name})'),
-            title_justify='left',
-            caption=f'total {len(target_matches)}',
-            caption_justify='left',
+            title=escape(f"\n{path} ({target_name})"),
+            title_justify="left",
+            caption=f"total {len(target_matches)}",
+            caption_justify="left",
             box=box.SIMPLE,
             show_header=False,
             show_footer=False,
             show_edge=False,
-            show_lines=False
+            show_lines=False,
         )
         for node in target_matches:
             mtime = datetime.fromtimestamp(node.mtime)
-            time_or_year = mtime.strftime('%H:%M') if mtime.year == datetime.now().year else f'{mtime.year}'
+            time_or_year = mtime.strftime("%H:%M") if mtime.year == datetime.now().year else f"{mtime.year}"
             columns = [
                 stat.filemode(node.mode),
             ]
@@ -86,8 +86,8 @@ def print_matches(matches: dict, target_name: str):
                 ]
             columns += [
                 format_size(node.size_on_disk or 0),
-                mtime.strftime('%b'),
-                mtime.strftime('%d'),
+                mtime.strftime("%b"),
+                mtime.strftime("%d"),
                 time_or_year,
                 escape(posixpath.basename(node.path)),
             ]
@@ -96,6 +96,7 @@ def print_matches(matches: dict, target_name: str):
 
 
 if sys.platform != "win32":
+
     def _user_name(uid: int) -> str:
         try:
             return getpwuid(uid).pw_name
@@ -112,21 +113,20 @@ if sys.platform != "win32":
 @app.command()
 def ls(
     state_file: common_arg_state_file,
-    query: Annotated[str | None, typer.Argument(
-        help='Path to list, relative to the target root. Each part may use the wildcards *, ? and [...]'
-    )] = None,
+    query: Annotated[
+        str | None,
+        typer.Argument(help="Path to list, relative to the target root. Each part may use the wildcards *, ? and [...]"),
+    ] = None,
     include_archived: Annotated[bool, typer.Option("--include-archived")] = False,
 ):
     state: State = init_state(state_file)
     if not query:
-        query = '/'
+        query = "/"
 
-    query = query.strip('\'').replace('\\', '/').lstrip('/')
-    log.debug(f'Searching for {query}')
+    query = query.strip("'").replace("\\", "/").lstrip("/")
+    log.debug(f"Searching for {query}")
     for target in state.targets:
         matches = ls_target(target, query)
         if include_archived:
-            matches.update(
-                ls_target(target, archive_directory + '/*/' + query)
-            )
+            matches.update(ls_target(target, archive_directory + "/*/" + query))
         print_matches(matches, target.name)

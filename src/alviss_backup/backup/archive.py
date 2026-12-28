@@ -22,7 +22,7 @@ def archive_old_files(targets: list[BackupTarget], excludes: list[str] | None, d
             continue
         obsolete_files = target.get_obsolete()
         if obsolete_files:
-            log.info(f'archiving old files in {target.name}')
+            log.info(f"archiving old files in {target.name}")
             for file in obsolete_files:
                 if any(pattern.search(file.path) for pattern in exclude_patterns):
                     path = target.absolute(file.path)
@@ -38,12 +38,11 @@ def archive_old_files(targets: list[BackupTarget], excludes: list[str] | None, d
                 archive_path = posixpath.join(archive_directory, removed_at.strftime("%Y-%m-%d"))
                 src = target.absolute(file.path)
                 dst = target.absolute(posixpath.join(archive_path, file.path))
-                log.debug(f'archiving {file.path} in {target.name}')
+                log.debug(f"archiving {file.path} in {target.name}")
                 if not dry_run:
                     _make_room(target, posixpath.join(archive_path, file.path))
                     create_path_for_file(
-                        target, file.path, source_tree=target,
-                        target_archive_prefix=archive_path, dry_run=dry_run
+                        target, file.path, source_tree=target, target_archive_prefix=archive_path, dry_run=dry_run
                     )
                     make_parent_writable(target, file.path)
                     make_parent_writable(target, posixpath.join(archive_path, file.path))
@@ -54,44 +53,26 @@ def archive_old_files(targets: list[BackupTarget], excludes: list[str] | None, d
         archive_root = target.absolute(archive_directory)
         archives: list[str]
         if os.path.isdir(archive_root):
-            archives = [
-                a.name for a in
-                filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
-            ]
-            dailies: list[str] = sorted(
-                filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d-\d\d', a), archives),
-                reverse=False
-            )
+            archives = [a.name for a in filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))]
+            dailies: list[str] = sorted(filter(lambda a: re.fullmatch(r"\d\d\d\d-\d\d-\d\d", a), archives), reverse=False)
             # keep 7 dailies and move the remaining into monthlies
             for daily in dailies[:-7]:
                 monthly = daily[:7]  # extract first 7 chars (YYYY-mm)
                 _move_archive_into(
-                    posixpath.join(archive_directory, daily),
-                    posixpath.join(archive_directory, monthly),
-                    target,
-                    dry_run
+                    posixpath.join(archive_directory, daily), posixpath.join(archive_directory, monthly), target, dry_run
                 )
-            archives = [
-                a.name for a in
-                filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
-            ]
-            monthlies: list[str] = sorted(
-                filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d', a), archives),
-                reverse=False
-            )
+            archives = [a.name for a in filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))]
+            monthlies: list[str] = sorted(filter(lambda a: re.fullmatch(r"\d\d\d\d-\d\d", a), archives), reverse=False)
             # keep 6 monthlies and move the remaining into yearlies
             for monthly in monthlies[:-6]:
                 yearly = monthly[:4]  # extract first 4 chars (YYYY)
                 _move_archive_into(
-                    posixpath.join(archive_directory, monthly),
-                    posixpath.join(archive_directory, yearly),
-                    target,
-                    dry_run
+                    posixpath.join(archive_directory, monthly), posixpath.join(archive_directory, yearly), target, dry_run
                 )
 
 
 def _move_archive_into(from_archive, to_archive, target: BackupTarget, dry_run: bool):
-    log.debug(f'moving archive {from_archive} to {to_archive} in {target.name}')
+    log.debug(f"moving archive {from_archive} to {to_archive} in {target.name}")
     old_archive = target.get_dir(from_archive)
     for file in target.all_files_below([old_archive]):
         file_relative_path = posixpath.relpath(file.path, from_archive)
@@ -100,8 +81,12 @@ def _move_archive_into(from_archive, to_archive, target: BackupTarget, dry_run: 
         if not dry_run:
             _make_room(target, posixpath.join(to_archive, file_relative_path))
             create_path_for_file(
-                target, file.path, source_tree=target,
-                target_archive_prefix=to_archive, source_archive_prefix=from_archive, dry_run=dry_run
+                target,
+                file.path,
+                source_tree=target,
+                target_archive_prefix=to_archive,
+                source_archive_prefix=from_archive,
+                dry_run=dry_run,
             )
             make_parent_writable(target, file.path)
             make_parent_writable(target, posixpath.join(to_archive, file_relative_path))

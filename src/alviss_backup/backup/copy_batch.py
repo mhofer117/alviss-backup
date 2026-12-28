@@ -25,6 +25,7 @@ sync_threads = 64
 @dataclass
 class PendingCopy:
     """A copied file which still has its temporary name."""
+
     temporary: str
     dst: str
     file: FileNode
@@ -46,16 +47,16 @@ class CopyBatch:
     def add(self, src: str, file: FileNode, original: FileNode, progress: Callable[[int], None] | None = None):
         """Copies src to the target, it gets its final name with the next commit."""
         if self._is_vanished(src):
-            log.warning(f'deleted since the scan, skipping: {src}')
+            log.warning(f"deleted since the scan, skipping: {src}")
             return
         if os.path.lexists(src) and not os.path.isfile(src) and not os.path.islink(src):
             # not a failure, it is a special file like a pipe
-            log.warning(f'not a file or symlink, skipping: {src}')
+            log.warning(f"not a file or symlink, skipping: {src}")
             return
         dst = self.target.absolute(file.path)
         if os.path.isdir(dst) and not os.path.islink(dst):
             if os.listdir(dst):
-                log.warning(f'dst is a directory with content, cannot copy file to: {dst}')
+                log.warning(f"dst is a directory with content, cannot copy file to: {dst}")
                 self._add_failed(file)
                 return
             remove_directory(dst)
@@ -63,11 +64,11 @@ class CopyBatch:
             self._add_failed(file)
             return
         # the name is kept short, windows limits the length of the whole path
-        temporary = os.path.join(os.path.dirname(dst), f'{copy_staging_prefix}{uuid.uuid4().hex[:8]}')
+        temporary = os.path.join(os.path.dirname(dst), f"{copy_staging_prefix}{uuid.uuid4().hex[:8]}")
         try:
             CopyBatch._copy(src, temporary, file, progress)
         except OSError as error:
-            log.error(f'copy failed for {src}: {error}', exc_info=False)
+            log.error(f"copy failed for {src}: {error}", exc_info=False)
             if not self._is_vanished(src):  # not a failure if it vanished in the meantime
                 self._add_failed(file)
             return
@@ -88,16 +89,16 @@ class CopyBatch:
                 if pending.temporary in errors:
                     raise errors[pending.temporary]
                 if not is_available:
-                    raise OSError('target went offline')
+                    raise OSError("target went offline")
                 if self._is_occupied(pending.dst):
-                    raise FileExistsError('not overwriting an existing file')
+                    raise FileExistsError("not overwriting an existing file")
                 set_permissions(pending.temporary, pending.file.mode, pending.file.uid, pending.file.gid)
                 os.replace(pending.temporary, pending.dst)
                 pending.original.state = BackupState.BACKED_UP
                 pending.file.state = BackupState.BACKED_UP
                 self.target.add_node(copy(pending.file))
             except OSError as error:
-                log.error(f'copy failed for {pending.file.path}: {error}', exc_info=False)
+                log.error(f"copy failed for {pending.file.path}: {error}", exc_info=False)
                 self._add_failed(pending.file)
                 with suppress(OSError):
                     remove_file(pending.temporary)
@@ -119,12 +120,12 @@ class CopyBatch:
             return False
         log.error(
             f'"{dst}" already exists in target {self.target.name}. '
-            f'Its file system may not distinguish upper and lower case or different forms of accented characters'
+            f"Its file system may not distinguish upper and lower case or different forms of accented characters"
         )
         return True
 
     def _add_failed(self, file: FileNode):
-        self.failed.append(f'{file.path} ({self.target.name})')
+        self.failed.append(f"{file.path} ({self.target.name})")
 
     @staticmethod
     def _copy(src: str, dst: str, file: FileNode, progress: Callable[[int], None] | None):
@@ -132,14 +133,14 @@ class CopyBatch:
         try:
             if os.path.islink(src):
                 # windows distinguishes links to directories, which is not detected if the target is not copied yet
-                attributes = getattr(os.lstat(src), 'st_file_attributes', 0)
+                attributes = getattr(os.lstat(src), "st_file_attributes", 0)
                 os.symlink(os.readlink(src), dst, target_is_directory=bool(attributes & stat.FILE_ATTRIBUTE_DIRECTORY))
                 if progress:
                     progress(file.size)
             else:
                 # use 512 bytes up to 10MiB buffer size, depending on file size
                 buffer_size = max(512, min(file.size, 10_485_760))
-                with open(src, 'rb') as fin, open(dst, 'xb', opener=CopyBatch._open_private) as fout:
+                with open(src, "rb") as fin, open(dst, "xb", opener=CopyBatch._open_private) as fout:
                     while chunk := fin.read(buffer_size):
                         fout.write(chunk)
                         if progress:
@@ -174,7 +175,7 @@ class CopyBatch:
     @staticmethod
     def _fsync(path: str) -> OSError | None:
         try:
-            with open(path, 'r+b') as f:  # windows requires write access
+            with open(path, "r+b") as f:  # windows requires write access
                 os.fsync(f.fileno())
         except OSError as error:
             return error

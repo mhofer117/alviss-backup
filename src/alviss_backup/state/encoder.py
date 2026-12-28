@@ -32,13 +32,13 @@ def to_json(obj) -> str:
 
 def save_state(state: State, state_file_path: Path):
     state_encoded = json.dumps(state, indent=None, cls=StateEncoder)
-    state_file = f'{state_file_path.absolute()}'
-    log.info(f'saving state file {state_file}')
+    state_file = f"{state_file_path.absolute()}"
+    log.info(f"saving state file {state_file}")
     _atomic_write(state_file, state_encoded)
     for target in state.targets:
         if not target.is_available():
             continue
-        log.info(f'saving target state file {os.path.join(target.root, target_state_file)}')
+        log.info(f"saving target state file {os.path.join(target.root, target_state_file)}")
         _atomic_write(target.absolute(target_state_file), state_encoded)
 
 
@@ -48,7 +48,7 @@ def _atomic_write(path: str, content: str):
     with suppress(FileNotFoundError):
         os.unlink(temporary_path)
     try:
-        with open(temporary_path, 'x', encoding='utf-8', opener=_open_private) as f:
+        with open(temporary_path, "x", encoding="utf-8", opener=_open_private) as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
@@ -72,17 +72,17 @@ def _replace(src: str, dst: str):
             os.replace(src, dst)
             return
         except PermissionError:
-            if sys.platform != 'win32' or time.monotonic() > deadline:
+            if sys.platform != "win32" or time.monotonic() > deadline:
                 raise
             time.sleep(0.1)
 
 
 class StateEncoder(JSONEncoder):
-    transient = ('dirs_pending_mtime', 'dirs_pending_mode', 'skipped', 'junctions', 'device')
+    transient = ("dirs_pending_mtime", "dirs_pending_mode", "skipped", "junctions", "device")
 
     def default(self, o):
         if isinstance(o, State):
-            return {'@type': o.__class__.__name__, **o.__dict__}
+            return {"@type": o.__class__.__name__, **o.__dict__}
         if isinstance(o, Tree):
             return {k: v for k, v in o.__dict__.items() if k not in self.transient}
         if isinstance(o, TreeNode):

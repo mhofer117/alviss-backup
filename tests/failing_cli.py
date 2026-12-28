@@ -8,13 +8,22 @@ ACTION     "kill" terminates the process immediately, like SIGKILL or a power lo
 WHERE      the number of the write operation below ROOT, starting at 1,
            or the end of a path if a file is about to be renamed to it
 """
+
 import os
 import sys
 from itertools import count
 
 WRITE_EVENTS = {
-    'os.chmod', 'os.chown', 'os.link', 'os.mkdir', 'os.remove', 'os.rename', 'os.rmdir', 'os.symlink', 'os.truncate',
-    'os.utime',
+    "os.chmod",
+    "os.chown",
+    "os.link",
+    "os.mkdir",
+    "os.remove",
+    "os.rename",
+    "os.rmdir",
+    "os.symlink",
+    "os.truncate",
+    "os.utime",
 }
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT
 
@@ -26,13 +35,13 @@ operations = []
 
 
 def fail():
-    if action == 'interrupt':
+    if action == "interrupt":
         raise KeyboardInterrupt
     os._exit(137)
 
 
 def hook(event: str, args: tuple):
-    if event == 'open':
+    if event == "open":
         path, _, flags = args
         if not isinstance(flags, int) or not flags & WRITE_FLAGS:
             return
@@ -43,12 +52,12 @@ def hook(event: str, args: tuple):
     if not isinstance(path, str) or root not in os.path.normcase(path):
         return
     number = next(numbers)
-    if action == 'record':
-        operations.append(f'{event} {path}\n')
+    if action == "record":
+        operations.append(f"{event} {path}\n")
     elif where.isdigit():
         if number == int(where):
             fail()
-    elif event == 'os.rename' and os.path.normcase(args[1]).endswith(os.path.normcase(where)):
+    elif event == "os.rename" and os.path.normcase(args[1]).endswith(os.path.normcase(where)):
         fail()
 
 
@@ -59,7 +68,7 @@ sys.addaudithook(hook)
 try:
     cli()
 finally:
-    if action == 'record':
-        content = ''.join(operations)  # before opening the file, which may be recorded as well
-        with open(where, 'w', encoding='utf-8') as file:
+    if action == "record":
+        content = "".join(operations)  # before opening the file, which may be recorded as well
+        with open(where, "w", encoding="utf-8") as file:
             file.write(content)

@@ -30,13 +30,10 @@ def remove_target(state: State, state_file: Path, locks: Locks):
     target_count: int = len(state.targets)
     print(" 0 Cancel / Abort")
     for index, target in enumerate(state.targets):
-        print(f' {index + 1} {target.name}')
+        print(f" {index + 1} {target.name}")
     print("Warning: the state of the removed target will be lost!", file=sys.stderr)
     selected: int = typer.prompt(
-        "Select target to remove",
-        "",
-        show_choices=True,
-        type=Annotated[int, Field(ge=0, le=target_count)]
+        "Select target to remove", "", show_choices=True, type=Annotated[int, Field(ge=0, le=target_count)]
     )
     if selected != 0:
         state.targets.pop(int(selected) - 1)
@@ -47,12 +44,9 @@ def remove_target(state: State, state_file: Path, locks: Locks):
 def modify_target(state: State, state_file: Path, locks: Locks):
     target_count: int = len(state.targets)
     for index, target in enumerate(state.targets):
-        print(f' {index + 1} {target.name}')
+        print(f" {index + 1} {target.name}")
     selected: int = typer.prompt(
-        "Select target to modify",
-        "",
-        show_choices=True,
-        type=Annotated[int, Field(ge=1, le=target_count)]
+        "Select target to modify", "", show_choices=True, type=Annotated[int, Field(ge=1, le=target_count)]
     )
     target = state.targets[selected - 1]
     other_targets: list[BackupTarget] = list(filter(lambda t: t.name != target.name, state.targets))
@@ -72,16 +66,20 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: list
             print(f'Name is already used for target at: "{other_target.root}"', file=sys.stderr)
             return configure_target(target, backup_root, other_targets)
     target.name = name
-    path: str = str(typer.prompt(
-        "Target path",
-        default=target.root or None,  # an empty path would be the current directory
-        type=Annotated[
-            Path,
-            AfterValidator(PathValidator(
-                exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
-            ).validate),
-        ]
-    ))
+    path: str = str(
+        typer.prompt(
+            "Target path",
+            default=target.root or None,  # an empty path would be the current directory
+            type=Annotated[
+                Path,
+                AfterValidator(
+                    PathValidator(
+                        exists=True, file_okay=False, dir_okay=True, writable=True, readable=True, resolve_path=True
+                    ).validate
+                ),
+            ],
+        )
+    )
     if paths_overlap(backup_root, path):
         print(f'Source and target path overlap: "{backup_root}" and "{path}"', file=sys.stderr)
         return configure_target(target, backup_root, other_targets)
@@ -96,10 +94,11 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: list
             if existing_id == other_target.id:
                 print(
                     f'This disk is already used for target {other_target.name}, configured at "{other_target.root}". '
-                    f'Modify that target if its path has changed', file=sys.stderr
+                    f"Modify that target if its path has changed",
+                    file=sys.stderr,
                 )
                 return configure_target(target, backup_root, other_targets)
-    print(f'Calculating total size of {path}')
+    print(f"Calculating total size of {path}")
     _total, _used, free = disk_usage(path)
     existing_files = Tree(path, [])
     existing_files.refresh(may_skip=warn_unreadable_directory, follow_junctions=False)
@@ -114,15 +113,15 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: list
             print(f'Files on the previous disk at "{target.root}" do not count as backed up anymore', file=sys.stderr)
         target.replace_disk(path)
     max_calculated_size = free + existing_files.calculate_actual_disk_used()
-    print(f'Detected {max_calculated_size}B ({format_size(max_calculated_size)}) usable space')
+    print(f"Detected {max_calculated_size}B ({format_size(max_calculated_size)}) usable space")
     size_preset = max_calculated_size
     if target.size and target.size > 0:
         size_preset = min(target.size, max_calculated_size)
     while (size := typer.prompt("Override target size", default=size_preset, type=int)) > max_calculated_size:
         print(
-            f'Entered value of {format_size(size)} exceeds '
-            f'calculated available space of {format_size(max_calculated_size)}!',
-            file=sys.stderr
+            f"Entered value of {format_size(size)} exceeds "
+            f"calculated available space of {format_size(max_calculated_size)}!",
+            file=sys.stderr,
         )
     target.size = size
 
@@ -138,8 +137,8 @@ def confirm_existing_content(existing_files: Tree) -> bool:
     if BackupTarget.is_target_directory(existing_files.root):
         needs_confirmation = True
         log.warning(
-            'this is already a target of another state file, or was removed from this one. That state file will treat '
-            'the target as offline from now on, and the copy of it which is stored here will be overwritten.'
+            "this is already a target of another state file, or was removed from this one. That state file will treat "
+            "the target as offline from now on, and the copy of it which is stored here will be overwritten."
         )
     if warn_about_existing_files(existing_files):
         needs_confirmation = True
@@ -150,13 +149,14 @@ def warn_about_existing_files(existing_files: Tree) -> bool:
     """Returns whether there are any."""
     own_files = (target_state_file, target_state_file + state_staging_suffix, target_id_file)
     files = [
-        file for file in existing_files.all_files()
+        file
+        for file in existing_files.all_files()
         if file.path not in own_files and not BackupTarget.is_archive_path(file.path)
     ]
     if not files:
         return False
     log.warning(
-        f'target already contains {len(files)} files ({format_size(sum(f.size for f in files))}).\n'
+        f"target already contains {len(files)} files ({format_size(sum(f.size for f in files))}).\n"
         f'Files not matching the source will be PERMANENTLY DELETED by "backup" without --archive '
         f'(or if matched by --archive-exclude). With --archive they are moved to "{archive_directory}".'
     )
@@ -164,17 +164,12 @@ def warn_about_existing_files(existing_files: Tree) -> bool:
 
 
 def root_action(state: State, state_file: Path, locks: Locks):
-    print(f'There are currently {len(state.targets)} backup targets')
-    print(' 1 Add new target')
-    print(' 2 Modify target')
-    print(' 3 Remove target')
-    print(' 4 Finish / Exit')
-    action: int = typer.prompt(
-        "What would you like to do?",
-        "4",
-        show_choices=True,
-        type=Annotated[int, Field(ge=1, le=4)]
-    )
+    print(f"There are currently {len(state.targets)} backup targets")
+    print(" 1 Add new target")
+    print(" 2 Modify target")
+    print(" 3 Remove target")
+    print(" 4 Finish / Exit")
+    action: int = typer.prompt("What would you like to do?", "4", show_choices=True, type=Annotated[int, Field(ge=1, le=4)])
     if action == 1:
         add_target(state, state_file, locks)
     elif action == 2:

@@ -40,7 +40,8 @@ requires [uv](https://docs.astral.sh/uv/)
 uv sync
 uv run pytest -n auto                 # all tests
 uv run pytest -n auto -m 'not slow'   # without the ones that kill or interrupt a backup at each single step
-uv run ruff check                     # linting
+uv run ruff check --fix               # linting
+uv run ruff format                    # formats the code
 uv run mypy                           # type checks, for another system with --platform win32, darwin or linux
 
 # coverage, including the command line which is run by the tests

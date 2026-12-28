@@ -31,7 +31,7 @@ def clean_old_files(targets: list[BackupTarget], dry_run: bool = False):
         obsolete_files = target.get_obsolete()
         if not obsolete_files:
             continue
-        log.info(f'removing old files in {target.name}')
+        log.info(f"removing old files in {target.name}")
         for file in target.get_obsolete():
             path = target.absolute(file.path)
             log.debug(f'removing file "{file.path}" in {target.name}')
@@ -50,9 +50,9 @@ def clean_obsolete_dirs(targets: list[BackupTarget], dry_run: bool = False):
                 continue
             if node.path == "":
                 continue  # do not remove root path...
-            if any(skipped.startswith(node.path + '/') for skipped in target.skipped | target.junctions):
+            if any(skipped.startswith(node.path + "/") for skipped in target.skipped | target.junctions):
                 continue  # not empty on disk, contains an ignored directory or junction
-            log.debug(f'removing {node.path} in {target.name}')
+            log.debug(f"removing {node.path} in {target.name}")
             if not dry_run:
                 make_parent_writable(target, node.path)
                 remove_directory(target.absolute(node.path))

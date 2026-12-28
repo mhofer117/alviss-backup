@@ -53,7 +53,7 @@ files = ["src"]
 check_untyped_defs = true
 
 [tool.ruff]
-line-length = 125 # as in .editorconfig
+line-length = 125 # as in .editorconfig, also for the formatter
 
 [tool.ruff.lint]
 extend-select = [ # in addition to the default rules of ruff, which already include I (isort) and PIE
@@ -62,7 +62,6 @@ extend-select = [ # in addition to the default rules of ruff, which already incl
     "UP",  # pyupgrade (modernizes Python syntax)
     "B",   # flake8-bugbear (catches likely bugs and design issues)
     "SIM", # flake8-simplify (simplifies overly complex code)
-    "W", # pycodestyle warnings
     "C4", # simplifications
     "C90", # complexity
     "LOG", # logging

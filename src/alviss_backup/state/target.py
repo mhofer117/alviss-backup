@@ -15,8 +15,15 @@ log = logging.getLogger("rich")
 
 class BackupTarget(Tree):
     def __init__(
-        self, name: str, root: str, size: int, nodes: list[TreeNode],
-        reserved_size: int = 0, used_size: int = 0, block_size: int = 0, _id: str | None = None
+        self,
+        name: str,
+        root: str,
+        size: int,
+        nodes: list[TreeNode],
+        reserved_size: int = 0,
+        used_size: int = 0,
+        block_size: int = 0,
+        _id: str | None = None,
     ):
         super().__init__(root, nodes)
         self.id: str = uuid.uuid4().hex if _id is None else _id
@@ -41,16 +48,16 @@ class BackupTarget(Tree):
     def _check_identity(self) -> bool:
         if not os.path.exists(self.absolute(target_state_file)):
             return False
-        if self.id and BackupTarget.read_id(self.absolute('')) == self.id:
+        if self.id and BackupTarget.read_id(self.absolute("")) == self.id:
             return True
-        log.warning(f'target {self.name} at {self.root} has a different identity, treating as offline')
+        log.warning(f"target {self.name} at {self.root} has a different identity, treating as offline")
         return False
 
     @staticmethod
     def read_id(root: str) -> str | None:
         """The id of the target which is stored in the directory, None if there is none or it is not readable."""
         try:
-            with open(os.path.join(root, target_id_file), encoding='utf-8') as f:
+            with open(os.path.join(root, target_id_file), encoding="utf-8") as f:
                 return f.read().strip() or None
         except (OSError, UnicodeDecodeError):
             return None
@@ -63,7 +70,7 @@ class BackupTarget(Tree):
     @staticmethod
     def is_archive_path(path: str) -> bool:
         """Whether a node path is the archive directory or inside it, other names may start with the same characters."""
-        return path == archive_directory or path.startswith(archive_directory + '/')
+        return path == archive_directory or path.startswith(archive_directory + "/")
 
     def replace_disk(self, root: str):
         """Continues the target on another disk. Nothing is known about its content until it is scanned."""
@@ -73,22 +80,22 @@ class BackupTarget(Tree):
         self.used_size = 0
 
     def touch_state_file(self):
-        with open(self.absolute(target_state_file), 'a', encoding='utf-8') as _f:
+        with open(self.absolute(target_state_file), "a", encoding="utf-8") as _f:
             # file has been touched by open call. Existing content is kept until the next save replaces it
             pass
-        BackupTarget._write_id_file(self.absolute(''), self.id)
+        BackupTarget._write_id_file(self.absolute(""), self.id)
 
     def refresh(self, may_skip: Callable[[str], bool] = lambda path: False):  # type: ignore[override] # fixed options
         if not self.is_available():
-            log.info(f'target is offline: {self.name} at {self.root}')
+            log.info(f"target is offline: {self.name} at {self.root}")
             return
-        log.info(f'loading file tree from target {self.name} at {self.root}')
+        log.info(f"loading file tree from target {self.name} at {self.root}")
         new_nodes: Tree = Tree(self.root, [])
         # content behind a junction is outside of the target, it must never be modified
         new_nodes.refresh(may_skip, follow_junctions=False)
         if not self.is_available():
             # the scan may have found an empty mount point, the files on the disk must not be taken as deleted
-            log.warning(f'target went offline while it was scanned: {self.name} at {self.root}')
+            log.warning(f"target went offline while it was scanned: {self.name} at {self.root}")
             return
         self.skipped = new_nodes.skipped
         self.junctions = new_nodes.junctions
@@ -177,31 +184,37 @@ class BackupTarget(Tree):
 
     @staticmethod
     def from_json(json_dct):
-        root, target_id = json_dct['root'], json_dct.get('id')
+        root, target_id = json_dct["root"], json_dct.get("id")
         if not target_id:
             # legacy target: adopt the disk only if it holds a state file. The id is derived from name and root, so that
             # the disk is recognized again if the state file is not saved afterwards, e.g. by the "status" command
-            target_id = ''
+            target_id = ""
             if os.path.exists(os.path.join(root, target_state_file)):
-                legacy_id = uuid.uuid5(uuid.NAMESPACE_OID, f'{json_dct["name"]}:{root}').hex
+                legacy_id = uuid.uuid5(uuid.NAMESPACE_OID, f"{json_dct['name']}:{root}").hex
                 if os.path.exists(os.path.join(root, target_id_file)):
                     target_id = legacy_id
                 else:
-                    log.info(f'assigning id to legacy target {json_dct["name"]} at {root}')
+                    log.info(f"assigning id to legacy target {json_dct['name']} at {root}")
                     try:
                         BackupTarget._write_id_file(root, legacy_id)
                         target_id = legacy_id
                     except OSError as error:
-                        log.warning(f'could not write id file to target {json_dct["name"]} at {root}: {error}')
+                        log.warning(f"could not write id file to target {json_dct['name']} at {root}: {error}")
         nodes: list[TreeNode] = []
-        for node in json_dct['_nodes'].values():
+        for node in json_dct["_nodes"].values():
             nodes.append(TreeNode.from_json(node))
         return BackupTarget(
-            json_dct['name'], root, json_dct['size'], nodes,
-            json_dct.get('reserved_size', 0), json_dct.get('used_size', 0), json_dct.get('block_size', 0), target_id
+            json_dct["name"],
+            root,
+            json_dct["size"],
+            nodes,
+            json_dct.get("reserved_size", 0),
+            json_dct.get("used_size", 0),
+            json_dct.get("block_size", 0),
+            target_id,
         )
 
     @staticmethod
     def _write_id_file(root: str, target_id: str):
-        with open(os.path.join(root, target_id_file), 'w', encoding='utf-8') as f:
+        with open(os.path.join(root, target_id_file), "w", encoding="utf-8") as f:
             f.write(target_id)

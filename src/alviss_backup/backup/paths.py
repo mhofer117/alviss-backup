@@ -12,9 +12,13 @@ log = logging.getLogger("rich")
 
 
 def create_path_for_file(
-    target: BackupTarget, file_path: str, source_tree: Tree, *,
-    target_archive_prefix: str | None = None, source_archive_prefix: str | None = None,
-    dry_run: bool = False
+    target: BackupTarget,
+    file_path: str,
+    source_tree: Tree,
+    *,
+    target_archive_prefix: str | None = None,
+    source_archive_prefix: str | None = None,
+    dry_run: bool = False,
 ):
     parents: list[str]
     if target_archive_prefix:
@@ -57,9 +61,14 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
             set_permissions(dst, source.mode, source.uid, source.gid)
             node = DirNode(
                 path,
-                depth=len(PurePosixPath(path).parents) - 1, size=source.size, mtime=source.mtime, mode=source.mode,
-                uid=source.uid, gid=source.gid, _size_on_disk=None,
-                children=[]
+                depth=len(PurePosixPath(path).parents) - 1,
+                size=source.size,
+                mtime=source.mtime,
+                mode=source.mode,
+                uid=source.uid,
+                gid=source.gid,
+                _size_on_disk=None,
+                children=[],
             )
             target.add_node(node)
             target.dirs_pending_mtime.add(node.path)

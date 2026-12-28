@@ -23,33 +23,44 @@ def backup(
     state_file: common_arg_state_file,
     root: common_arg_root = None,
     excludes: common_arg_excludes = None,
-    magic_files: Annotated[list[str] | None, typer.Option(
-        "--magic-file",
-        show_default=False,
-        help='Magic files that must exist in source. The list is stored in the state and could omitted on subsequent runs.'
-    )] = None,
+    magic_files: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--magic-file",
+            show_default=False,
+            help="Magic files that must exist in source. "
+            "The list is stored in the state and could omitted on subsequent runs.",
+        ),
+    ] = None,
     archive: Annotated[bool, typer.Option()] = False,
-    archive_excludes: Annotated[list[str] | None, typer.Option(
-        "--archive-exclude",
-        show_default=False,
-        help='Regex exclusions from archiving. matches will be deleted instead of archived!'
-    )] = None,
-    bundle_depth: Annotated[int | None, typer.Option(
-        "--bundle-depth",
-        show_default=False,
-        help='Bundle files at given depth on same target disk. '
-             'Changed files inside a bundle may be stored on different disks anyway. '
-             '[default: disabled]'
-    )] = None,
-    bundle_sort: Annotated[BundleSort | None, typer.Option(
-        help='Only relevant in combination with --bundle-depth.'
-    )] = None,
+    archive_excludes: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--archive-exclude",
+            show_default=False,
+            help="Regex exclusions from archiving. matches will be deleted instead of archived!",
+        ),
+    ] = None,
+    bundle_depth: Annotated[
+        int | None,
+        typer.Option(
+            "--bundle-depth",
+            show_default=False,
+            help="Bundle files at given depth on same target disk. "
+            "Changed files inside a bundle may be stored on different disks anyway. "
+            "[default: disabled]",
+        ),
+    ] = None,
+    bundle_sort: Annotated[BundleSort | None, typer.Option(help="Only relevant in combination with --bundle-depth.")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
-    force: Annotated[bool, typer.Option(
-        "--force",
-        help='Proceed even if the source is empty or more than 25% of the files or bytes on the targets '
-             'are missing in the source.'
-    )] = False,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help="Proceed even if the source is empty or more than 25% of the files or bytes on the targets "
+            "are missing in the source.",
+        ),
+    ] = False,
 ):
     locks = ctx.with_resource(Locks())
     if not dry_run:
@@ -58,7 +69,7 @@ def backup(
     if magic_files:
         state.magic_files = magic_files
     if not state.targets:
-        raise ValueError(f'No targets configured for {state.tree.root}')
+        raise ValueError(f"No targets configured for {state.tree.root}")
     # not skippable with --force, an overlap is never intended
     if not alviss_backup.backup.check_overlaps(state.targets, state.tree.root):
         log.error('nothing was changed. Fix the target paths using "init"')
@@ -94,8 +105,9 @@ def backup(
             not_backed_up = list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, state.tree.all_files()))
             bundles = [alviss_backup.backup.BackupBundle(f.path, [f]) for f in not_backed_up]
         else:
-            _bundles: alviss_backup.backup.BackupBundles = \
-                alviss_backup.backup.BackupBundles.from_tree(state.tree, bundle_depth)
+            _bundles: alviss_backup.backup.BackupBundles = alviss_backup.backup.BackupBundles.from_tree(
+                state.tree, bundle_depth
+            )
             if bundle_sort is not None:
                 bundles = _bundles.sorted_by_age_asc()
                 if bundle_sort == BundleSort.sorted_by_age_asc:
@@ -105,18 +117,17 @@ def backup(
                     bundles.reverse()
             else:
                 bundles = _bundles.all()
-        files_for_targets: list[tuple[BackupTarget, list[FileNode]]] = \
-            alviss_backup.backup.plan_bundles(state.targets, bundles)
-        failed: list[str] = alviss_backup.backup.backup(
-            files_for_targets, state.tree, state.check_still_available, dry_run
+        files_for_targets: list[tuple[BackupTarget, list[FileNode]]] = alviss_backup.backup.plan_bundles(
+            state.targets, bundles
         )
+        failed: list[str] = alviss_backup.backup.backup(files_for_targets, state.tree, state.check_still_available, dry_run)
         alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
     if not dry_run:
         save_state(state, state_file)
     state.status()
     if failed:
-        log.error(f'{len(failed)} files could not be backed up:\n' + '\n'.join(failed))
+        log.error(f"{len(failed)} files could not be backed up:\n" + "\n".join(failed))
     if failed or len(bundles):
         # not everything could be backed up
         sys.exit(1)

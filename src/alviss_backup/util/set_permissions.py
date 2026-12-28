@@ -19,7 +19,7 @@ def set_permissions(dst: str, mode: int, uid: int | None, gid: int | None):
     if os.path.islink(dst):
         follow_symlinks = False
     # ignore flags and extended filesystem attributes (for now), see shutil.copystat/shutil._copyxattr
-    if sys.platform != 'win32' and (uid is not None or gid is not None):
+    if sys.platform != "win32" and (uid is not None or gid is not None):
         # copy ownership if possible, before the mode because changing the owner clears the setuid and setgid bits
         if uid is None:
             uid = -1  # leave unchanged

@@ -11,12 +11,13 @@ def disk_block_size(filepath: str) -> int:
         return _win32_disk_block_size(filepath)
     # statvfs follows symlinks, which may be broken or lead to another file system, so query their directory instead
     if os.path.islink(filepath):
-        filepath = os.path.dirname(filepath) or '.'
+        filepath = os.path.dirname(filepath) or "."
     stats = os.statvfs(filepath)
     return stats.f_frsize or stats.f_bsize
 
 
-if sys.platform == 'win32':
+if sys.platform == "win32":
+
     def _win32_disk_block_size(filepath: str) -> int:
         drive_root = Path(filepath).anchor
         if drive_root not in _win32_cluster_size_cache:

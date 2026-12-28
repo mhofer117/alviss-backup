@@ -27,11 +27,11 @@ class Locks:
     def add_state_file(self, state_file: Path):
         """To be called before the state is loaded, or it may be outdated."""
         # the state file itself is replaced when saving, which would detach the lock
-        path = f'{state_file.absolute()}.lock'
+        path = f"{state_file.absolute()}.lock"
         try:
-            self._add(path, f'state file {state_file}')
+            self._add(path, f"state file {state_file}")
         except OSError as error:
-            log.error(f'cannot create lock file {path}: {error}')
+            log.error(f"cannot create lock file {path}: {error}")
             raise typer.Exit(1) from error
 
     def add_targets(self, targets: list[BackupTarget]):
@@ -41,9 +41,9 @@ class Locks:
 
     def add_target(self, target: BackupTarget):
         try:
-            self._add(target.absolute(target_id_file), f'target {target.name} at {target.root}')
+            self._add(target.absolute(target_id_file), f"target {target.name} at {target.root}")
         except OSError as error:
-            log.warning(f'cannot lock target {target.name} at {target.root}: {error}')
+            log.warning(f"cannot lock target {target.name} at {target.root}: {error}")
 
     def _add(self, path: str, description: str):
         path = os.path.realpath(path)
@@ -53,6 +53,6 @@ class Locks:
         try:
             lock.acquire()
         except BlockingIOError as error:
-            log.error(f'{description} is in use by another alviss-backup process')
+            log.error(f"{description} is in use by another alviss-backup process")
             raise typer.Exit(1) from error
         self._locks[path] = lock

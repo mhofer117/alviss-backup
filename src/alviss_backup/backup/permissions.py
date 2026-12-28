@@ -56,7 +56,7 @@ def sync_permissions(targets: list[BackupTarget], source_tree: Tree, dry_run: bo
                 log.warning(f"source not found in tree: {node.path}")
                 continue
             if not node.permissions_equal(source):
-                log.debug(f'updating permissions of {node.path} in {target.name}')
+                log.debug(f"updating permissions of {node.path} in {target.name}")
                 dst = target.absolute(node.path)
                 if not dry_run:
                     target.dirs_pending_mode.pop(node.path, None)  # superseded by the new permissions

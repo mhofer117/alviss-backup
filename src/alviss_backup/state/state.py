@@ -48,17 +48,17 @@ class State:
         """Aborts if the source went offline since it was scanned, files which are missing now were not deleted then."""
         self.check_available()
         if not self.tree.is_still_available():
-            log.error(f'source went offline: {self.tree.root}')
+            log.error(f"source went offline: {self.tree.root}")
             sys.exit(1)
 
     def refresh(self, excludes: list[str] | None):
         self.check_available()
         self.timestamp = datetime.now(UTC).astimezone().isoformat()
-        log.info(f'loading file tree from source {self.tree.root}')
+        log.info(f"loading file tree from source {self.tree.root}")
         exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes or []))
 
         def is_excluded_directory(path: str) -> bool:
-            return any(pattern.search(path) or pattern.search(path + '/') for pattern in exclude_patterns)
+            return any(pattern.search(path) or pattern.search(path + "/") for pattern in exclude_patterns)
 
         # the source may be in use, targets must not change while being scanned
         self.tree.refresh(
@@ -108,10 +108,10 @@ class State:
                 # non-ASCII characters are escaped as up to 12 bytes (surrogate pair) by the json encoder
                 path_len = len(node.path) if node.path.isascii() else 12 * len(node.path)
                 size += node_overhead + 2 * path_len
-                moved_to = getattr(node, 'moved_to', None)
+                moved_to = getattr(node, "moved_to", None)
                 if moved_to:
                     size += len(moved_to) if moved_to.isascii() else 12 * len(moved_to)
-                children = getattr(node, 'children', None)
+                children = getattr(node, "children", None)
                 if children:
                     size += sum(len(c) if c.isascii() else 12 * len(c) for c in children) + 4 * len(children)
         return size
@@ -119,18 +119,20 @@ class State:
     def update_states(self, excludes: list[str] | None):  # ruff: ignore[C901]
         if not excludes:
             excludes = []
-        excludes.append(f'^{re.escape(target_state_file)}$')
-        excludes.append(f'^{re.escape(target_state_file + state_staging_suffix)}$')
-        excludes.append(f'^{re.escape(target_id_file)}$')
+        excludes.append(f"^{re.escape(target_state_file)}$")
+        excludes.append(f"^{re.escape(target_state_file + state_staging_suffix)}$")
+        excludes.append(f"^{re.escape(target_id_file)}$")
         exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes))
         # ignored directories which could not be read are ignored on all sides, nothing below them counts as removed
         skipped: set = self.tree.skipped.union(*(target.skipped for target in self.targets))
 
         def is_ignored(path: str) -> bool:
             # incomplete copies are neither backed up nor considered as backup, the next backup run removes them
-            return posixpath.basename(path).startswith(copy_staging_prefix) \
-                or any(pattern.search(path) for pattern in exclude_patterns) \
-                or any(path == directory or path.startswith(directory + '/') for directory in skipped)
+            return (
+                posixpath.basename(path).startswith(copy_staging_prefix)
+                or any(pattern.search(path) for pattern in exclude_patterns)
+                or any(path == directory or path.startswith(directory + "/") for directory in skipped)
+            )
 
         def is_in_the_way(path: str) -> bool:
             # a file on a target where the source needs a directory
@@ -158,8 +160,7 @@ class State:
                 # do not verify MOVED state here, shall be re-calculated later
                 # leftovers of interrupted moves must never be ignored, or they would not be picked up again
                 # ignored files which are in the way are obsolete, they could not be kept without blocking the backup
-                if not node.path.startswith(move_staging_prefix) and is_ignored(node.path) \
-                        and not is_in_the_way(node.path):
+                if not node.path.startswith(move_staging_prefix) and is_ignored(node.path) and not is_in_the_way(node.path):
                     log.debug(f"ignoring target file {node.path}")
                     node.state = BackupState.IGNORE
                 elif BackupTarget.is_archive_path(node.path):
@@ -174,10 +175,9 @@ class State:
                 if node.state != BackupState.OBSOLETE:
                     node.removed_at = None
         # detect MOVED files by comparing source NOT_BACKED_UP and target OBSOLETE
-        not_backed_up: list[FileNode] = list(filter(
-            lambda file: file.state == BackupState.NOT_BACKED_UP,
-            self.tree.all_files()
-        ))
+        not_backed_up: list[FileNode] = list(
+            filter(lambda file: file.state == BackupState.NOT_BACKED_UP, self.tree.all_files())
+        )
         obsolete: list[FileNode] = []
         for target in self.targets:
             obsolete.extend(target.get_obsolete())
@@ -207,91 +207,97 @@ class State:
     def status(self):
         self.check_available()
         if not self.timestamp:
-            log.error(f'alviss backup not yet initialized at {self.tree.root}')
+            log.error(f"alviss backup not yet initialized at {self.tree.root}")
             return
-        log.info(f'Total source size: {format_size(self.size())} at {self.timestamp}')
+        log.info(f"Total source size: {format_size(self.size())} at {self.timestamp}")
         total_target_size = sum(t.size for t in self.targets)
-        log.info(f'Total target size: {format_size(total_target_size)}')
+        log.info(f"Total target size: {format_size(total_target_size)}")
         all_files = list(filter(lambda file: file.state != BackupState.IGNORE, self.tree.all_files()))
         all_files_size = sum(f.size for f in all_files)
         backed_up = list(filter(lambda node: node.state == BackupState.BACKED_UP, all_files))
         backed_up_size = sum(f.size for f in backed_up)
         log.info(
-            f'Total backed up: {len(backed_up)}/{len(all_files)}, '
-            f'{format_size(backed_up_size)}/{format_size(all_files_size)}'
+            f"Total backed up: {len(backed_up)}/{len(all_files)}, "
+            f"{format_size(backed_up_size)}/{format_size(all_files_size)}"
         )
         for target in self.targets:
             status = "AVAILABLE"
             if not target.is_available():
                 status = "OFFLINE"
             log.info(
-                f'{target.name} ({status}), size: {format_size(target.size)}, '
-                f'available {format_size(target.size - target.used_size - target.reserved_size)}'
+                f"{target.name} ({status}), size: {format_size(target.size)}, "
+                f"available {format_size(target.size - target.used_size - target.reserved_size)}"
             )
             moved = target.get_moved()
             backed_up = target.get_backed_up()
             backed_up_size = sum(c.size for c in backed_up + moved)
             log.info(
-                f' -> {len(backed_up + moved)} backed up, size: {format_size(backed_up_size)}, {len(moved)} files moved'
+                f" -> {len(backed_up + moved)} backed up, size: {format_size(backed_up_size)}, {len(moved)} files moved"
             )
             archived = target.get_archived()
             archived_size = sum(c.size for c in archived)
-            log.info(f' -> {len(archived)} archived, size: {format_size(archived_size)}')
+            log.info(f" -> {len(archived)} archived, size: {format_size(archived_size)}")
             obsolete = target.get_obsolete()
             obsolete_size = sum(c.size for c in obsolete)
-            log.info(f' -> {len(obsolete)} obsolete, size: {format_size(obsolete_size)}')
+            log.info(f" -> {len(obsolete)} obsolete, size: {format_size(obsolete_size)}")
             ignored = target.get_ignored()
             ignored_size = sum(c.size for c in ignored)
-            log.info(f' -> {len(ignored)} ignored, size: {format_size(ignored_size)}')
+            log.info(f" -> {len(ignored)} ignored, size: {format_size(ignored_size)}")
 
     def size(self) -> int:
         return sum(f.size for f in self.tree.all_files())
 
     @staticmethod
     def init(state_file_path: Path, source_root_path: Path | None = None, create: bool = False):
-        state_file = f'{state_file_path.absolute()}'
+        state_file = f"{state_file_path.absolute()}"
         if os.path.isfile(state_file):
-            log.info(f'loading state file {state_file}')
+            log.info(f"loading state file {state_file}")
             state: State
             try:
-                with open(state_file, encoding='utf-8') as f:
+                with open(state_file, encoding="utf-8") as f:
                     state = json.load(f, object_hook=State.from_json)
             except (json.JSONDecodeError, TypeError) as error:
                 raise ValueError(f'Invalid state file "{state_file}": {error}') from error
             if source_root_path:
-                root = f'{source_root_path.absolute()}'
+                root = f"{source_root_path.absolute()}"
                 if state.tree.root != root:
                     typer.confirm(
-                        f'Root path has changed, are you sure you want to continue? (old path: {state.tree.root})',
-                        abort=True
+                        f"Root path has changed, are you sure you want to continue? (old path: {state.tree.root})",
+                        abort=True,
                     )
                     state.tree.root = root
-            log.info(f'backup root directory is {state.tree.root}')
+            log.info(f"backup root directory is {state.tree.root}")
             return state
         if not create:
             log.error(f'state file {state_file} does not exist, use "init" to create it')
             sys.exit(1)
-        log.info(f'creating state file {state_file}')
+        log.info(f"creating state file {state_file}")
         if not source_root_path:
-            source_root_path = typer.prompt("Please enter root path to back up", type=Annotated[
-                Path, AfterValidator(PathValidator(
-                    exists=True, file_okay=False, dir_okay=True, writable=False, readable=True, resolve_path=True
-                ).validate),
-            ])
-        root = f'{source_root_path.absolute()}'
+            source_root_path = typer.prompt(
+                "Please enter root path to back up",
+                type=Annotated[
+                    Path,
+                    AfterValidator(
+                        PathValidator(
+                            exists=True, file_okay=False, dir_okay=True, writable=False, readable=True, resolve_path=True
+                        ).validate
+                    ),
+                ],
+            )
+        root = f"{source_root_path.absolute()}"
         state = State(Tree(root, []), [])
-        log.info(f'backup root directory is {state.tree.root}')
+        log.info(f"backup root directory is {state.tree.root}")
         return state
 
     @staticmethod
     def from_json(json_dct: dict):
-        if '@type' in json_dct and json_dct['@type'] == 'State':
-            tree = Tree.from_json(json_dct['tree'])
-            targets = list(map(BackupTarget.from_json, json_dct['targets']))
-            version = json_dct.get('version', 1)
+        if "@type" in json_dct and json_dct["@type"] == "State":
+            tree = Tree.from_json(json_dct["tree"])
+            targets = list(map(BackupTarget.from_json, json_dct["targets"]))
+            version = json_dct.get("version", 1)
             if version > 1:
-                raise ValueError(f'state file version {version} is newer than supported version 1')
-            state = State(tree, targets, json_dct['timestamp'])
-            state.magic_files = json_dct.get('magic_files', [])
+                raise ValueError(f"state file version {version} is newer than supported version 1")
+            state = State(tree, targets, json_dct["timestamp"])
+            state.magic_files = json_dct.get("magic_files", [])
             return state
         return json_dct

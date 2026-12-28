@@ -13,11 +13,11 @@ def check_overlaps(targets: list[BackupTarget], source_root: str) -> bool:
     valid = True
     for index, target in enumerate(targets):
         if paths_overlap(source_root, target.root):
-            log.error(f'target {target.name} at {target.root} overlaps with the source {source_root}')
+            log.error(f"target {target.name} at {target.root} overlaps with the source {source_root}")
             valid = False
-        for other in targets[index + 1:]:
+        for other in targets[index + 1 :]:
             if paths_overlap(target.root, other.root):
-                log.error(f'targets {target.name} at {target.root} and {other.name} at {other.root} overlap')
+                log.error(f"targets {target.name} at {target.root} and {other.name} at {other.root} overlap")
                 valid = False
     return valid
 
@@ -25,7 +25,7 @@ def check_overlaps(targets: list[BackupTarget], source_root: str) -> bool:
 def check_removals(targets: list[BackupTarget], source_tree: Tree) -> bool:
     """Returns False if the source looks broken, e.g. because it is not mounted."""
     if all(file.state == BackupState.IGNORE for file in source_tree.all_files()):
-        log.error(f'source is empty: {source_tree.root}')
+        log.error(f"source is empty: {source_tree.root}")
         return False
     backed_up = []
     for target in targets:
@@ -37,8 +37,8 @@ def check_removals(targets: list[BackupTarget], source_tree: Tree) -> bool:
     removed_size = sum(f.size for f in removed)
     if len(removed) > len(backed_up) * max_removal_ratio or removed_size > total_size * max_removal_ratio:
         log.error(
-            f'{len(removed)}/{len(backed_up)} files ({format_size(removed_size)}/{format_size(total_size)}) '
-            f'on the targets are missing in the source {source_tree.root}'
+            f"{len(removed)}/{len(backed_up)} files ({format_size(removed_size)}/{format_size(total_size)}) "
+            f"on the targets are missing in the source {source_tree.root}"
         )
         return False
     return True

@@ -13,24 +13,32 @@ log = logging.getLogger("rich")
 
 
 class BackupState(StrEnum):
-    IGNORE = 'IGNORE'
-    NOT_BACKED_UP = 'NOT_BACKED_UP'
-    BACKED_UP = 'BACKED_UP'
-    MOVED = 'MOVED'
-    OBSOLETE = 'OBSOLETE'
-    ARCHIVED = 'ARCHIVED'
+    IGNORE = "IGNORE"
+    NOT_BACKED_UP = "NOT_BACKED_UP"
+    BACKED_UP = "BACKED_UP"
+    MOVED = "MOVED"
+    OBSOLETE = "OBSOLETE"
+    ARCHIVED = "ARCHIVED"
 
 
 class NodeType(StrEnum):
-    DIRECTORY = 'DIRECTORY'
-    FILE = 'FILE'
+    DIRECTORY = "DIRECTORY"
+    FILE = "FILE"
 
 
 class TreeNode:
     def __init__(
         self,
-        _type: NodeType, path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: int | None, gid: int | None, _size_on_disk: int | None
+        _type: NodeType,
+        path: str,
+        *,
+        depth: int,
+        size: int,
+        mtime: float,
+        mode: int,
+        uid: int | None,
+        gid: int | None,
+        _size_on_disk: int | None,
     ):
         self.type: NodeType = _type
         self.path: str = path  # relative to the tree root, with / on all systems, see Tree.absolute
@@ -54,67 +62,107 @@ class TreeNode:
 
     @staticmethod
     def from_json(json_dct: dict):
-        path: str = json_dct['path']
-        depth: int = json_dct['depth']
-        size: int = json_dct['size']
-        mtime: float = json_dct['mtime']
-        mode: int = json_dct['mode']
-        uid: int | None = json_dct.get('uid')
-        gid: int | None = json_dct.get('gid')
-        _size_on_disk: int | None = json_dct.get('size_on_disk')
-        if json_dct['type'] == NodeType.DIRECTORY:
-            children: list[str] = json_dct.get('children', [])
+        path: str = json_dct["path"]
+        depth: int = json_dct["depth"]
+        size: int = json_dct["size"]
+        mtime: float = json_dct["mtime"]
+        mode: int = json_dct["mode"]
+        uid: int | None = json_dct.get("uid")
+        gid: int | None = json_dct.get("gid")
+        _size_on_disk: int | None = json_dct.get("size_on_disk")
+        if json_dct["type"] == NodeType.DIRECTORY:
+            children: list[str] = json_dct.get("children", [])
             return DirNode(
                 path,
-                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk,
-                children=children
+                depth=depth,
+                size=size,
+                mtime=mtime,
+                mode=mode,
+                uid=uid,
+                gid=gid,
+                _size_on_disk=_size_on_disk,
+                children=children,
             )
-        if json_dct['type'] == NodeType.FILE:
-            state: str = json_dct.get('state', BackupState.NOT_BACKED_UP)
-            removed_at: float | None = json_dct.get('removed_at')
-            moved_to: str | None = json_dct.get('moved_to')
-            link_target: str | None = json_dct.get('link_target')
+        if json_dct["type"] == NodeType.FILE:
+            state: str = json_dct.get("state", BackupState.NOT_BACKED_UP)
+            removed_at: float | None = json_dct.get("removed_at")
+            moved_to: str | None = json_dct.get("moved_to")
+            link_target: str | None = json_dct.get("link_target")
             return FileNode(
                 path,
-                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk,
-                state=BackupState(state), removed_at=removed_at, moved_to=moved_to, link_target=link_target
+                depth=depth,
+                size=size,
+                mtime=mtime,
+                mode=mode,
+                uid=uid,
+                gid=gid,
+                _size_on_disk=_size_on_disk,
+                state=BackupState(state),
+                removed_at=removed_at,
+                moved_to=moved_to,
+                link_target=link_target,
             )
-        raise TypeError(f'JSON dictionary {json_dct} cannot be deserialized into TreeNode')
+        raise TypeError(f"JSON dictionary {json_dct} cannot be deserialized into TreeNode")
 
     def equals(self, other: object):
         raise NotImplementedError(f"not implemented for {self}")
 
     def permissions_equal(self, other: object):
-        return isinstance(other, TreeNode) and \
-            stat.S_IMODE(self.mode) == stat.S_IMODE(other.mode) and \
-            self.uid == other.uid and self.gid == other.gid
+        return (
+            isinstance(other, TreeNode)
+            and stat.S_IMODE(self.mode) == stat.S_IMODE(other.mode)
+            and self.uid == other.uid
+            and self.gid == other.gid
+        )
 
 
 class DirNode(TreeNode):
-
     def __init__(
         self,
-        path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: int | None, gid: int | None, _size_on_disk: int | None,
-        children: list[str]
+        path: str,
+        *,
+        depth: int,
+        size: int,
+        mtime: float,
+        mode: int,
+        uid: int | None,
+        gid: int | None,
+        _size_on_disk: int | None,
+        children: list[str],
     ):
         self.children: list[str] = children
         TreeNode.__init__(
-            self, NodeType.DIRECTORY, path,
-            depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk
+            self,
+            NodeType.DIRECTORY,
+            path,
+            depth=depth,
+            size=size,
+            mtime=mtime,
+            mode=mode,
+            uid=uid,
+            gid=gid,
+            _size_on_disk=_size_on_disk,
         )
 
     def equals(self, other: object):
-        return isinstance(other, DirNode) and \
-            self.path == other.path and self.children == other.children
+        return isinstance(other, DirNode) and self.path == other.path and self.children == other.children
 
 
 class FileNode(TreeNode):
     def __init__(
         self,
-        path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: int | None, gid: int | None, _size_on_disk: int | None,
-        state: BackupState = BackupState.NOT_BACKED_UP, removed_at: float | None = None, moved_to: str | None = None,
+        path: str,
+        *,
+        depth: int,
+        size: int,
+        mtime: float,
+        mode: int,
+        uid: int | None,
+        gid: int | None,
+        _size_on_disk: int | None,
+        state: BackupState = BackupState.NOT_BACKED_UP,
+        removed_at: float | None = None,
+        moved_to: str | None = None,
         link_target: str | None = None,
     ):
         self.link_target: str | None = link_target  # only set for symlinks
@@ -122,13 +170,20 @@ class FileNode(TreeNode):
         self.removed_at: float | None = removed_at
         self.moved_to: str | None = moved_to
         TreeNode.__init__(
-            self, NodeType.FILE, path,
-            depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk
+            self,
+            NodeType.FILE,
+            path,
+            depth=depth,
+            size=size,
+            mtime=mtime,
+            mode=mode,
+            uid=uid,
+            gid=gid,
+            _size_on_disk=_size_on_disk,
         )
 
     def equals(self, other: object):
-        return isinstance(other, FileNode) and \
-            self.path == other.path and self.size_mtime_equals(other)
+        return isinstance(other, FileNode) and self.path == other.path and self.size_mtime_equals(other)
 
     def size_mtime_equals(self, other: object):
         """To be called on the file in the target, with the one in the source as argument."""
@@ -156,7 +211,7 @@ class Tree:
         """The path on disk of a node path. Node paths must not be joined to the root in any other way."""
         root = long_path(self.root)
         # windows does not accept / in long paths
-        return os.path.join(root, path.replace('/', os.sep)) if path else root
+        return os.path.join(root, path.replace("/", os.sep)) if path else root
 
     def _add(self, node: TreeNode):
         self._nodes[node.path] = node
@@ -231,8 +286,12 @@ class Tree:
         return parent
 
     def refresh(
-        self, may_skip: Callable[[str], bool] = lambda path: False, *,
-        follow_junctions: bool = True, loop_roots: Iterable[str] = (), skip_vanished: bool = False
+        self,
+        may_skip: Callable[[str], bool] = lambda path: False,
+        *,
+        follow_junctions: bool = True,
+        loop_roots: Iterable[str] = (),
+        skip_vanished: bool = False,
     ):
         """
         Loads the tree from disk. An unreadable directory aborts, unless may_skip allows to ignore it.
@@ -240,7 +299,7 @@ class Tree:
         Junctions are followed unless this leads into a loop or into one of the loop_roots.
         With follow_junctions=False they are only collected in self.junctions.
         """
-        self.device = os.stat(self.absolute('')).st_dev
+        self.device = os.stat(self.absolute("")).st_dev
         self._nodes = {}
         self.skipped = set()
         self.junctions = set()
@@ -252,14 +311,14 @@ class Tree:
                 return
             log.error(
                 f'cannot read directory "{os.path.normpath(os.path.join(self.root, path))}", '
-                f'make it accessible or exclude it with --exclude'
+                f"make it accessible or exclude it with --exclude"
             )
             sys.exit(1)
 
         def on_vanished(path: str, error: OSError):
             if not skip_vanished:
                 raise error
-            log.warning(f'deleted during the scan, skipping: {os.path.normpath(os.path.join(self.root, path))}')
+            log.warning(f"deleted during the scan, skipping: {os.path.normpath(os.path.join(self.root, path))}")
             # it may have been renamed and missed under its new name, so its backup must not be removed in this run
             self.skipped.add(path)
 
@@ -277,21 +336,22 @@ class Tree:
                 return None
             real = os.path.realpath(disk_path)
             parents = (*parents, os.path.realpath(os.path.dirname(disk_path)))
-            if any(Tree._is_within(parent, real) for parent in parents) \
-                    or any(Tree._is_within(real, root) or Tree._is_within(root, real) for root in real_loop_roots):
+            if any(Tree._is_within(parent, real) for parent in parents) or any(
+                Tree._is_within(real, root) or Tree._is_within(root, real) for root in real_loop_roots
+            ):
                 log.log(
                     logging.DEBUG if may_skip(path) else logging.WARNING,
-                    f'not following junction "{os.path.normpath(os.path.join(self.root, path))}", it leads into a loop'
+                    f'not following junction "{os.path.normpath(os.path.join(self.root, path))}", it leads into a loop',
                 )
                 return None
             return parents
 
-        self._add_all(Tree._build(self.absolute(''), on_unreadable, on_vanished, enter_junction))
+        self._add_all(Tree._build(self.absolute(""), on_unreadable, on_vanished, enter_junction))
 
     def is_still_available(self) -> bool:
         """Returns False if the root disappeared since the last refresh, or is on another file system (unmounted)."""
         try:
-            return os.stat(self.absolute('')).st_dev == self.device
+            return os.stat(self.absolute("")).st_dev == self.device
         except OSError:
             return False
 
@@ -303,8 +363,10 @@ class Tree:
 
     @staticmethod
     def _build(
-        path: str, on_unreadable: Callable[[str], None], on_vanished: Callable[[str, OSError], None],
-        enter_junction: Callable
+        path: str,
+        on_unreadable: Callable[[str], None],
+        on_vanished: Callable[[str, OSError], None],
+        enter_junction: Callable,
     ) -> list[TreeNode]:
         entry_stat = os.stat(path, follow_symlinks=False)
         calculated_size_on_disk: int = size_on_disk(path, entry_stat)
@@ -314,9 +376,16 @@ class Tree:
 
     @staticmethod
     def _process_node(
-        path: str, is_dir: bool, entry_stat: os.stat_result, relpath, depth: int,
-        calculated_size_on_disk: int, on_unreadable: Callable[[str], None],
-        on_vanished: Callable[[str, OSError], None], enter_junction: Callable, junction_parents: tuple[str, ...]
+        path: str,
+        is_dir: bool,
+        entry_stat: os.stat_result,
+        relpath,
+        depth: int,
+        calculated_size_on_disk: int,
+        on_unreadable: Callable[[str], None],
+        on_vanished: Callable[[str, OSError], None],
+        enter_junction: Callable,
+        junction_parents: tuple[str, ...],
     ) -> list[TreeNode]:
         nodes: list[TreeNode] = []
         size: int = entry_stat.st_size
@@ -324,35 +393,61 @@ class Tree:
         mode: int = entry_stat.st_mode
         uid: int | None = None
         gid: int | None = None
-        if getattr(os, 'chown', False):
+        if getattr(os, "chown", False):
             uid = entry_stat.st_uid
             gid = entry_stat.st_gid
         if is_dir:
             children: list[TreeNode] | None = Tree._walk_dir(
-                path, from_root=relpath, depth=depth + 1, on_unreadable=on_unreadable, on_vanished=on_vanished,
-                enter_junction=enter_junction, junction_parents=junction_parents
+                path,
+                from_root=relpath,
+                depth=depth + 1,
+                on_unreadable=on_unreadable,
+                on_vanished=on_vanished,
+                enter_junction=enter_junction,
+                junction_parents=junction_parents,
             )
             if children is None:
                 return []
             direct_children: list[TreeNode] = list(filter(lambda c: c.depth == depth + 1, children))
-            nodes.append(DirNode(
-                relpath,
-                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=calculated_size_on_disk,
-                children=[posixpath.basename(c.path) for c in direct_children]
-            ))
+            nodes.append(
+                DirNode(
+                    relpath,
+                    depth=depth,
+                    size=size,
+                    mtime=mtime,
+                    mode=mode,
+                    uid=uid,
+                    gid=gid,
+                    _size_on_disk=calculated_size_on_disk,
+                    children=[posixpath.basename(c.path) for c in direct_children],
+                )
+            )
             nodes.extend(children)
         else:
-            nodes.append(FileNode(
-                relpath,
-                depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=calculated_size_on_disk,
-                link_target=os.readlink(path) if stat.S_ISLNK(mode) else None,
-            ))
+            nodes.append(
+                FileNode(
+                    relpath,
+                    depth=depth,
+                    size=size,
+                    mtime=mtime,
+                    mode=mode,
+                    uid=uid,
+                    gid=gid,
+                    _size_on_disk=calculated_size_on_disk,
+                    link_target=os.readlink(path) if stat.S_ISLNK(mode) else None,
+                )
+            )
         return nodes
 
     @staticmethod
     def _walk_dir(
-        path: str, from_root: str, depth: int, on_unreadable: Callable[[str], None],
-        on_vanished: Callable[[str, OSError], None], enter_junction: Callable, junction_parents: tuple[str, ...]
+        path: str,
+        from_root: str,
+        depth: int,
+        on_unreadable: Callable[[str], None],
+        on_vanished: Callable[[str, OSError], None],
+        enter_junction: Callable,
+        junction_parents: tuple[str, ...],
     ) -> list[TreeNode] | None:
         """Returns None for an unreadable directory which is to be ignored."""
         entries: list[tuple[os.DirEntry, os.stat_result]] = []
@@ -378,8 +473,16 @@ class Tree:
                         continue
                 nodes.extend(
                     Tree._process_node(
-                        entry.path, entry.is_dir(follow_symlinks=False), entry_stat, relpath, depth,
-                        calculated_size_on_disk, on_unreadable, on_vanished, enter_junction, parents
+                        entry.path,
+                        entry.is_dir(follow_symlinks=False),
+                        entry_stat,
+                        relpath,
+                        depth,
+                        calculated_size_on_disk,
+                        on_unreadable,
+                        on_vanished,
+                        enter_junction,
+                        parents,
                     )
                 )
             except (FileNotFoundError, NotADirectoryError) as error:  # the latter if a file took its place
@@ -388,7 +491,7 @@ class Tree:
 
     @staticmethod
     def _stat_entry(entry: os.DirEntry) -> os.stat_result:
-        if sys.platform == 'win32':
+        if sys.platform == "win32":
             # the entry only has the size and time from the directory listing. They are outdated
             # for files which are still open or were changed through another hard link, and for directories
             return os.lstat(entry.path)
@@ -397,7 +500,7 @@ class Tree:
     @staticmethod
     def _is_junction(entry_stat: os.stat_result) -> bool:
         # os.path.isjunction needs python 3.12
-        return sys.platform == 'win32' and entry_stat.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+        return sys.platform == "win32" and entry_stat.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
 
     @staticmethod
     def _is_within(path: str, directory: str) -> bool:
@@ -408,6 +511,6 @@ class Tree:
     @staticmethod
     def from_json(json_dct: dict):
         nodes: list[TreeNode] = []
-        for node in json_dct['_nodes'].values():
+        for node in json_dct["_nodes"].values():
             nodes.append(TreeNode.from_json(node))
-        return Tree(json_dct['root'], nodes)
+        return Tree(json_dct["root"], nodes)

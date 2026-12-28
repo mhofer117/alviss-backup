@@ -26,7 +26,7 @@ def verify_moves(targets: list[BackupTarget], source_tree: Tree):
             continue
         for file in target.get_moved():
             if file.moved_to is None:
-                log.warning(f'missing moved_to in MOVED file, skipping: {file.path} in {target.name}')
+                log.warning(f"missing moved_to in MOVED file, skipping: {file.path} in {target.name}")
                 continue
             original = source_tree.get_file(file.moved_to)
             if not original:
@@ -43,7 +43,7 @@ def verify_moves(targets: list[BackupTarget], source_tree: Tree):
                 continue
             if not os.path.lexists(source_path):
                 # neither move nor remove the copy, the next run decides with a new scan
-                log.warning(f'source file was deleted, not moving: {file.path} to {file.moved_to} in {target.name}')
+                log.warning(f"source file was deleted, not moving: {file.path} to {file.moved_to} in {target.name}")
                 file.state = BackupState.IGNORE
                 file.moved_to = None
                 original.state = BackupState.IGNORE
@@ -60,7 +60,7 @@ def perform_moves(targets: list[BackupTarget], source_tree: Tree, dry_run: bool)
         moved_files = [file for file in target.get_moved() if _is_movable(file, source_tree)]
         if not moved_files:
             continue
-        log.info(f'moving files in {target.name}')
+        log.info(f"moving files in {target.name}")
         for file in moved_files:
             log.debug(f'moving file from "{file.path}" to "{file.moved_to}" in "{target.name}"')
         if dry_run:
@@ -78,7 +78,7 @@ def perform_moves(targets: list[BackupTarget], source_tree: Tree, dry_run: bool)
                 _move(target, file, moved_to)
             except FileExistsError as error:
                 # e.g. names which only differ in upper and lower case, if the target ignores that
-                log.error(f'cannot move file to {moved_to} in {target.name}: {error}')
+                log.error(f"cannot move file to {moved_to} in {target.name}: {error}")
                 _reject_move(file, source_tree.get_file(moved_to))
                 continue
             file.state = BackupState.BACKED_UP
@@ -108,11 +108,11 @@ def _staging_name(path: str) -> str:
     """Temporary name which keeps the file recognisable in case it is left behind."""
     name = posixpath.basename(path)
     if name.startswith(move_staging_prefix):
-        name = name[len(move_staging_prefix) + 33:]  # leftover of an earlier run, drop its prefix and id
+        name = name[len(move_staging_prefix) + 33 :]  # leftover of an earlier run, drop its prefix and id
     while len(os.fsencode(name)) > max_staged_name_bytes:
         middle = len(name) // 2
-        name = name[:middle] + name[middle + 1:]  # truncate in the middle to keep the extension
-    return f'{move_staging_prefix}{uuid.uuid4().hex}-{name}'
+        name = name[:middle] + name[middle + 1 :]  # truncate in the middle to keep the extension
+    return f"{move_staging_prefix}{uuid.uuid4().hex}-{name}"
 
 
 def _move(target: BackupTarget, file: FileNode, new_path: str):

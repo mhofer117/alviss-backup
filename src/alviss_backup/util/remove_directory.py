@@ -8,7 +8,7 @@ def remove_directory(path: str):
     try:
         os.rmdir(path)
     except PermissionError:
-        if sys.platform != 'win32':
+        if sys.platform != "win32":
             raise
         os.chmod(path, stat.S_IWRITE)
         os.rmdir(path)

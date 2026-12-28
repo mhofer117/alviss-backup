@@ -47,10 +47,8 @@ class BackupBundles(UserDict[str, BackupBundle]):
     def from_tree(tree: Tree, max_depth):
         root = tree.get_dir("")
         if root is None:
-            raise ValueError(f'Root directory not found in tree for {tree.root}')
-        return BackupBundles(
-            BackupBundles._bundle_files([root], tree, -1, max_depth)
-        )
+            raise ValueError(f"Root directory not found in tree for {tree.root}")
+        return BackupBundles(BackupBundles._bundle_files([root], tree, -1, max_depth))
 
     @staticmethod
     def _bundle_files(from_nodes: list[TreeNode], tree: Tree, depth, max_depth) -> list[BackupBundle]:
@@ -93,7 +91,7 @@ def plan_bundles(targets: list[BackupTarget], bundles: list[BackupBundle]) -> li
         # hint: it is possible to have very small files remaining but they won't fit due to block size of the target
         remaining_size = sum(file.size for file in remaining_files)
         log.warning(
-            f'Not enough target disk space, missing {format_size(remaining_size)} for {len(remaining_files)} files, '
-            f'add new targets or bring them online!'
+            f"Not enough target disk space, missing {format_size(remaining_size)} for {len(remaining_files)} files, "
+            f"add new targets or bring them online!"
         )
     return files_for_targets

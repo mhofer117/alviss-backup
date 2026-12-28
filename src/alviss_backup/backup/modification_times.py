@@ -21,7 +21,7 @@ def sync_pending_directory_times(targets: list[BackupTarget], dry_run):
             elif BackupTarget.is_archive_path(node.path) and node.depth < 2:
                 # do not sync mtime of archive directories itself
                 continue
-            log.debug(f'updating mtime of {node.path} in {target.name}')
+            log.debug(f"updating mtime of {node.path} in {target.name}")
             dst = target.absolute(node.path)
             if not dry_run:
                 os.utime(dst, (node.mtime, node.mtime))
@@ -44,7 +44,7 @@ def sync_directory_times_from_source(targets: list[BackupTarget], source_tree: T
                 log.warning(f"source not found in tree: {node.path}")
                 continue
             if not mtimes_equal(node.mtime, source.mtime):
-                log.debug(f'updating mtime of {node.path} in {target.name}')
+                log.debug(f"updating mtime of {node.path} in {target.name}")
                 dst = target.absolute(node.path)
                 if not dry_run:
                     os.utime(dst, (source.mtime, source.mtime))

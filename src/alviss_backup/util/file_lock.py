@@ -3,7 +3,7 @@ import logging
 import os
 import sys
 
-if sys.platform == 'win32':
+if sys.platform == "win32":
     import msvcrt
 else:
     import fcntl
@@ -50,11 +50,11 @@ class FileLock:
 
     @staticmethod
     def _lock(fd: int):
-        if sys.platform == 'win32':
+        if sys.platform == "win32":
             os.lseek(fd, _win32_lock_offset, os.SEEK_SET)
             try:
                 msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             except PermissionError as error:
-                raise BlockingIOError(errno.EAGAIN, 'locked by another process') from error
+                raise BlockingIOError(errno.EAGAIN, "locked by another process") from error
         else:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
