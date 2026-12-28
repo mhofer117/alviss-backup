@@ -199,7 +199,7 @@ def test_killed_while_saving_the_state(sandbox, killed_while_saving, archive):
     sandbox.init('disk')
     sandbox.backup()
     sandbox.write('new', 'new')
-    result = sandbox.run('backup', sandbox.state_file, *archive, die_before_rename=killed_while_saving)
+    result = sandbox.run('backup', sandbox.state_file, *archive, failing=('kill', killed_while_saving))
     assert result.code == 137, result.output
 
     sandbox.backup(*archive)  # checks for leftovers

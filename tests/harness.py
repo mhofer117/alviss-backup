@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -13,17 +14,7 @@ STATE = '.alviss-state-target.json'
 ID = '.alviss-target-id'
 ARCHIVE = '.alviss-archive'
 
-# terminates the process like a kill or power loss, right before a file gets the name in argv[1]
-_DIE_BEFORE_RENAME = '''
-import os, sys
-fatal = sys.argv.pop(1)
-def hook(event, args):
-    if event == 'os.rename' and os.path.normcase(str(args[1])).endswith(os.path.normcase(fatal)):
-        os._exit(137)
-sys.addaudithook(hook)
-from alviss_backup.main import cli
-cli()
-'''
+_FAILING_CLI = Path(__file__).with_name('failing_cli.py')
 
 
 @dataclass(frozen=True)
@@ -52,7 +43,7 @@ def snapshot(root: Path) -> Snapshot:
     def add(directory: str, prefix: str):
         with os.scandir(directory) as scan:
             for item in scan:
-                info = item.stat(follow_symlinks=False)
+                info = os.lstat(item.path)  # the one of the item may be outdated on windows
                 path = prefix + item.name
                 kind, content = 'other', None
                 try:
@@ -105,6 +96,7 @@ class Sandbox:
         self.targets: Dict[str, Path] = {}
         self._parked = root / 'parked'
         self._parked.mkdir()
+        self._saved = root / 'saved'
         self._clock = 0
 
     # --- source
@@ -180,15 +172,25 @@ class Sandbox:
 
     # --- commands
 
-    def run(self, *args, answers: str = '', die_before_rename: Optional[str] = None) -> Result:
-        command = ['-m', 'alviss_backup'] if die_before_rename is None else ['-c', _DIE_BEFORE_RENAME, die_before_rename]
+    def run(self, *args, answers: str = '', failing: tuple = ()) -> Result:
+        """failing are the first arguments of failing_cli.py."""
+        command = [_FAILING_CLI, *failing, self.root] if failing else ['-m', 'alviss_backup']
         process = subprocess.run(
-            [sys.executable, *command, *map(str, args)], input=answers, capture_output=True, encoding='utf-8',
+            [sys.executable, *map(str, [*command, *args])], input=answers, capture_output=True, encoding='utf-8',
             env={**os.environ, 'PYTHONUTF8': '1', 'COLUMNS': '1000', 'TERM': 'dumb', 'NO_COLOR': '1'}, timeout=60
         )
         return Result(process.returncode, ' '.join((process.stdout + process.stderr).split()))
 
-    def backup(self, *args, expect: int = 0) -> Result:
+    def writes(self, *args) -> List[str]:
+        """Runs a command and returns its write operations, in the order counted by failing_cli.py."""
+        record = self.root / 'writes'
+        result = self.run(*args, failing=('record', record))
+        assert result.code == 0, result.output
+        writes = record.read_text(encoding='utf-8').splitlines()
+        record.unlink()
+        return writes
+
+    def backup(self, *args, expect: int = 0, repeat: bool = True) -> Result:
         """Runs a backup which is not refused, and all safety checks. Exit code 1 means some files could not be stored."""
         source = snapshot(self.source)
         before = {name: self.on_target(name) for name in self.targets}
@@ -208,7 +210,7 @@ class Sandbox:
                 old = {entry.content for path, entry in live(before[name]).items() if not is_unfinished(path)}
                 lost = old - {entry.content for entry in files(after[name]).values()}
                 assert not lost, f'neither kept nor archived on {name}'
-        if expect == 0:
+        if expect == 0 and repeat:
             self._check_repeatable(after, args)
         return result
 
@@ -290,12 +292,26 @@ class Sandbox:
                 repeated.pop(own_file, None)
             assert repeated == entries, f'another run without changes modified {name}'
 
+    # --- copies of the whole sandbox
+
+    def save(self):
+        """Remembers source, state and targets for restore()."""
+        for name in ('source', 'state', 'targets'):
+            shutil.copytree(self.root / name, self._saved / name, symlinks=True)
+
+    def restore(self):
+        self.make_removable('source', 'state', 'targets')
+        for name in ('source', 'state', 'targets'):
+            shutil.rmtree(self.root / name)
+            shutil.copytree(self._saved / name, self.root / name, symlinks=True)
+
     def _everything(self) -> Snapshot:
         return snapshot(self.root)
 
-    def make_removable(self):
-        for directory, names, _ in os.walk(self.root):
-            for name in names:
-                path = os.path.join(directory, name)
-                if not os.path.islink(path):
-                    os.chmod(path, 0o700)
+    def make_removable(self, *names: str):
+        for start in names or ('',):
+            for directory, children, _ in os.walk(self.root / start):
+                for child in children:
+                    path = os.path.join(directory, child)
+                    if not os.path.islink(path):
+                        os.chmod(path, 0o700)

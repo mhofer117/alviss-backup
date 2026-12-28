@@ -38,7 +38,8 @@ See `uv run alviss-backup --help` and `uv run alviss-backup COMMAND --help` for 
 requires [uv](https://docs.astral.sh/uv/)
 ````
 uv sync
-uv run pytest -n auto
+uv run pytest -n auto                 # all tests
+uv run pytest -n auto -m 'not slow'   # without the ones that kill or interrupt a backup at each single step
 ````
 The tests in `tests/` run the real command line on temporary directories. `Sandbox.backup()` in `tests/harness.py` checks after
 each run that the source is untouched, that all copies are correct and that another run has nothing to do.
