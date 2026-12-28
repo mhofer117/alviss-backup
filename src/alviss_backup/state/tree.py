@@ -366,7 +366,7 @@ class Tree:
             with os.scandir(path) as scan:
                 for entry in scan:
                     try:
-                        entries.append((entry, entry.stat(follow_symlinks=False)))
+                        entries.append((entry, Tree._stat_entry(entry)))
                     except FileNotFoundError as error:
                         on_vanished(posixpath.join(from_root, entry.name), error)
         except PermissionError:
@@ -391,6 +391,14 @@ class Tree:
             except (FileNotFoundError, NotADirectoryError) as error:  # the latter if a file took its place
                 on_vanished(relpath, error)
         return nodes
+
+    @staticmethod
+    def _stat_entry(entry: os.DirEntry) -> os.stat_result:
+        if sys.platform == 'win32':
+            # the entry only has the size and time from the directory listing. They are outdated
+            # for files which are still open or were changed through another hard link, and for directories
+            return os.lstat(entry.path)
+        return entry.stat(follow_symlinks=False)
 
     @staticmethod
     def _is_junction(entry_stat: os.stat_result) -> bool:

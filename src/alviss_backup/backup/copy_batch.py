@@ -11,7 +11,7 @@ from typing import Callable, Dict, List, Optional
 
 from alviss_backup.constants import copy_staging_prefix
 from alviss_backup.state import BackupState, BackupTarget, FileNode
-from alviss_backup.util import flush_drive_cache, remove_file, set_permissions
+from alviss_backup.util import flush_drive_cache, remove_directory, remove_file, set_permissions
 
 log = logging.getLogger("rich")
 
@@ -58,7 +58,7 @@ class CopyBatch:
                 log.warning(f'dst is a directory with content, cannot copy file to: {dst}')
                 self._add_failed(file)
                 return
-            os.rmdir(dst)
+            remove_directory(dst)
         if self._is_occupied(dst):
             self._add_failed(file)
             return

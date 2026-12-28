@@ -131,6 +131,45 @@ def test_read_only_directories(sandbox):
     assert {'dir/second', 'dir/third'} <= set(sandbox.backed_up('disk'))
 
 
+def test_change_through_another_hard_link(sandbox):
+    sandbox.write('file', 'content')
+    other = sandbox.root / 'other'
+    os.link(sandbox.source / 'file', other)
+    sandbox.init('disk')
+    sandbox.backup()
+
+    other.write_text('new content')
+    # not with sandbox.backup(), it reads the source before, which updates outdated directory listings on windows
+    result = sandbox.run('backup', sandbox.state_file)
+    assert result.code == 0, result.output
+    assert sandbox.on_target('disk')['file'].content == b'new content'
+
+
+def test_change_of_a_file_which_is_still_open(sandbox):
+    sandbox.write('file', 'content')
+    sandbox.init('disk')
+    sandbox.backup()
+
+    with open(sandbox.source / 'file', 'a') as file:
+        file.write(' and more')
+        file.flush()
+        result = sandbox.run('backup', sandbox.state_file)  # see above
+    assert result.code == 0, result.output
+    assert sandbox.on_target('disk')['file'].content == b'content and more'
+
+
+def test_empty_read_only_directory_on_target(sandbox):
+    # remains if a run is interrupted while it replaces the only file of the directory
+    sandbox.write('file', 'content')
+    sandbox.init('disk')
+    sandbox.backup()
+    leftover = sandbox.targets['disk'] / 'readonly'
+    leftover.mkdir()
+    leftover.chmod(0o500)
+    sandbox.backup()
+    assert 'readonly' not in sandbox.on_target('disk')
+
+
 def test_excluded_files_are_neither_copied_nor_removed(sandbox):
     sandbox.write('file', 'content')
     sandbox.write('cache/first', 'first')

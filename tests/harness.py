@@ -297,13 +297,18 @@ class Sandbox:
     def save(self):
         """Remembers source, state and targets for restore()."""
         for name in ('source', 'state', 'targets'):
-            shutil.copytree(self.root / name, self._saved / name, symlinks=True)
+            self._copy(self.root / name, self._saved / name)
 
     def restore(self):
         self.make_removable('source', 'state', 'targets')
         for name in ('source', 'state', 'targets'):
             shutil.rmtree(self.root / name)
-            shutil.copytree(self._saved / name, self.root / name, symlinks=True)
+            self._copy(self._saved / name, self.root / name)
+
+    @staticmethod
+    def _copy(source: Path, destination: Path):
+        # with its default copy function, copytree takes the times from the directory listing, outdated on windows
+        shutil.copytree(source, destination, symlinks=True, copy_function=lambda src, dst: shutil.copy2(src, dst))
 
     def _everything(self) -> Snapshot:
         return snapshot(self.root)

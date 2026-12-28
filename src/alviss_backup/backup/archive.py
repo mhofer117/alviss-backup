@@ -8,7 +8,7 @@ from typing import List, Optional
 
 from alviss_backup.constants import archive_directory
 from alviss_backup.state import BackupState, BackupTarget, TreeNode, DirNode
-from alviss_backup.util import remove_file
+from alviss_backup.util import remove_directory, remove_file
 from .paths import create_path_for_file
 from .permissions import make_parent_writable
 
@@ -128,7 +128,7 @@ def _delete(target: BackupTarget, node: TreeNode):
         for child in target.children(node):
             _delete(target, child)
         make_parent_writable(target, node.path)
-        os.rmdir(path)
+        remove_directory(path)
     else:
         make_parent_writable(target, node.path)
         remove_file(path)

@@ -1,11 +1,10 @@
 import logging
-import os
 import posixpath
 from typing import List
 
 from alviss_backup.constants import copy_staging_prefix
 from alviss_backup.state import BackupTarget
-from alviss_backup.util import remove_file
+from alviss_backup.util import remove_directory, remove_file
 from .permissions import make_parent_writable
 
 log = logging.getLogger("rich")
@@ -56,5 +55,5 @@ def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool = False):
             log.debug(f'removing {node.path} in {target.name}')
             if not dry_run:
                 make_parent_writable(target, node.path)
-                os.rmdir(target.absolute(node.path))
+                remove_directory(target.absolute(node.path))
                 target.remove_node(node)
