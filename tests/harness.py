@@ -55,7 +55,7 @@ def snapshot(root: Path) -> Snapshot:
                     elif item.is_file(follow_symlinks=False):
                         kind, content = 'file', Path(item.path).read_bytes()
                 except PermissionError:
-                    pass
+                    pass  # some tests take the permissions away, the rest of the entry is still compared
                 entries[path] = Entry(kind, content, stat.S_IMODE(info.st_mode), info.st_mtime)
 
     add(str(root), '')
@@ -308,8 +308,11 @@ class Sandbox:
 
     @staticmethod
     def _copy(source: Path, destination: Path):
-        # with its default copy function, copytree takes the times from the directory listing, outdated on windows
-        shutil.copytree(source, destination, symlinks=True, copy_function=lambda src, dst: shutil.copy2(src, dst))  # noqa: PLW0108
+        # copytree passes directory entries to copy2 itself, and their times are outdated on windows
+        def copy_file(source_file: str, destination_file: str):
+            shutil.copy2(source_file, destination_file)
+
+        shutil.copytree(source, destination, symlinks=True, copy_function=copy_file)
 
     def _everything(self) -> Snapshot:
         return snapshot(self.root)

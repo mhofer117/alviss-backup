@@ -43,6 +43,7 @@ class FileLock:
     @staticmethod
     def _open(path: str) -> int:
         try:
+            # nothing in the file lock is secret. use permissive mask so other users can not back up after root did
             return os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
         except OSError:
             # e.g. the file of another user, reading is enough to lock it on most file systems

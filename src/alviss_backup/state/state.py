@@ -3,6 +3,7 @@ import logging
 import os
 import posixpath
 import re
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,7 +33,7 @@ class State:
         for magic_file in self.magic_files:
             if not os.path.exists(os.path.join(self.tree.root, magic_file)):
                 log.error(f'source is offline. magic file "{magic_file}" not found in {self.tree.root}')
-                exit(1)
+                sys.exit(1)
         return True
 
     def check_still_available(self):
@@ -40,7 +41,7 @@ class State:
         self.check_available()
         if not self.tree.is_still_available():
             log.error(f'source went offline: {self.tree.root}')
-            exit(1)
+            sys.exit(1)
 
     def refresh(self, excludes: Optional[List[str]]):
         self.check_available()
@@ -83,7 +84,7 @@ class State:
             junction = os.path.normpath(os.path.join(target.root, path))
             if parts[0] == archive or os.sep.join(parts) in source or any(isinstance(p, FileNode) for p in parents):
                 log.error(f'junction "{junction}" is in the way of the backup, remove it or exclude it with --exclude')
-                exit(1)
+                sys.exit(1)
             log.warning(f'not following junction "{junction}" in target {target.name}, leaving it as it is')
 
     def estimate_state_file_size(self) -> int:
@@ -259,21 +260,20 @@ class State:
                     state.tree.root = root
             log.info(f'backup root directory is {state.tree.root}')
             return state
-        elif not create:
+        if not create:
             log.error(f'state file {state_file} does not exist, use "init" to create it')
-            exit(1)
-        else:
-            log.info(f'creating state file {state_file}')
-            if not source_root_path:
-                source_root_path = typer.prompt("Please enter root path to back up", type=Annotated[
-                    Path, AfterValidator(PathValidator(
-                        exists=True, file_okay=False, dir_okay=True, writable=False, readable=True, resolve_path=True
-                    ).validate),
-                ])
-            root = f'{source_root_path.absolute()}'
-            state = State(Tree(root, []), [])
-            log.info(f'backup root directory is {state.tree.root}')
-            return state
+            sys.exit(1)
+        log.info(f'creating state file {state_file}')
+        if not source_root_path:
+            source_root_path = typer.prompt("Please enter root path to back up", type=Annotated[
+                Path, AfterValidator(PathValidator(
+                    exists=True, file_okay=False, dir_okay=True, writable=False, readable=True, resolve_path=True
+                ).validate),
+            ])
+        root = f'{source_root_path.absolute()}'
+        state = State(Tree(root, []), [])
+        log.info(f'backup root directory is {state.tree.root}')
+        return state
 
     @staticmethod
     def from_json(json_dct: dict):

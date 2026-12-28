@@ -1,3 +1,4 @@
+import sys
 from enum import Enum
 from typing import Annotated, List, Optional, Tuple
 
@@ -117,4 +118,4 @@ def backup(
         log.error(f'{len(failed)} files could not be backed up:\n' + '\n'.join(failed))
     if failed or len(bundles):
         # not everything could be backed up
-        exit(1)
+        sys.exit(1)

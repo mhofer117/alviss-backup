@@ -22,7 +22,7 @@ action, where, root = sys.argv[1:4]
 del sys.argv[1:4]
 root = os.path.normcase(root)
 numbers = count(1)
-record = os.open(where, os.O_WRONLY | os.O_CREAT | os.O_TRUNC) if action == 'record' else None
+operations = []
 
 
 def fail():
@@ -43,8 +43,8 @@ def hook(event: str, args: tuple):
     if not isinstance(path, str) or root not in os.path.normcase(path):
         return
     number = next(numbers)
-    if record is not None:
-        os.write(record, f'{event} {path}\n'.encode())
+    if action == 'record':
+        operations.append(f'{event} {path}\n')
     elif where.isdigit():
         if number == int(where):
             fail()
@@ -56,4 +56,10 @@ def hook(event: str, args: tuple):
 from alviss_backup.main import cli  # noqa: E402
 
 sys.addaudithook(hook)
-cli()
+try:
+    cli()
+finally:
+    if action == 'record':
+        content = ''.join(operations)  # before opening the file, which may be recorded as well
+        with open(where, 'w', encoding='utf-8') as file:
+            file.write(content)
