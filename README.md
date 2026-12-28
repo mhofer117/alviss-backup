@@ -40,6 +40,13 @@ requires [uv](https://docs.astral.sh/uv/)
 uv sync
 uv run pytest -n auto                 # all tests
 uv run pytest -n auto -m 'not slow'   # without the ones that kill or interrupt a backup at each single step
+uv run ruff check                     # linting
+uv run mypy                           # type checks, for another system with --platform win32, darwin or linux
+
+# coverage, including the command line which is run by the tests
+uv run coverage run -m pytest -n auto -m 'not slow'
+uv run coverage combine
+uv run coverage report                # or "coverage html"
 ````
 The tests in `tests/` run the real command line on temporary directories. `Sandbox.backup()` in `tests/harness.py` checks after
 each run that the source is untouched, that all copies are correct and that another run has nothing to do.
@@ -60,7 +67,8 @@ each run that the source is untouched, that all copies are correct and that anot
 * [x] detect moves if possible, verify before moving
 * [x] ls targets
 * [x] tests
-* [ ] liniting
+* [x] linting, coverage, code scanning and quality
+* [ ] dependabot
 * [ ] search/list targets
 * [ ] restore, partial restore
     * [ ] allow providing a list of files to restore from a textfile (use-case mergerfs, would need a seperate script during backups to create the list for individual disks - not part of alviss but may provide a hint and example in the readme)

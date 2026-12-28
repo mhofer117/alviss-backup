@@ -24,10 +24,52 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "coverage>=7.18.1",
+    "mypy>=2.5.0",
     "pytest>=9.2.0",
     "pytest-xdist>=3.9.0",
+    "ruff>=0.17.8",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: takes several seconds, skip with -m 'not slow'"]
+
+[tool.coverage.run]
+source_pkgs = ["alviss_backup"]
+branch = true
+relative_files = true
+# the tests run the command line as subprocesses, and terminate some of them with os._exit
+parallel = true
+patch = ["subprocess", "_exit"]
+disable_warnings = ["module-not-imported", "no-data-collected"] # pytest itself does not import the code
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.mypy]
+files = ["src"]
+check_untyped_defs = true
+
+[tool.ruff]
+line-length = 125 # as in .editorconfig
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", # pycodestyle, pyflakes
+    "B", # likely bugs
+    "C4", "SIM", "PIE", # simplifications
+    "C90", # complexity
+    "LOG", # logging
+    "PLE", "PLW", # pylint errors and warnings
+    "RUF", # ruff
+    "S", # security
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 16
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "F403"] # imported for others
+"tests/*" = ["S101", "S603"] # assert and subprocess

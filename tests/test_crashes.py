@@ -1,4 +1,4 @@
-"""Kills or interrupts a backup right before each single write operation. Nothing may be lost, the next run has to recover."""
+"""Kills or interrupts a backup right before each write operation. Nothing may be lost, the next run has to recover."""
 import os
 
 import pytest

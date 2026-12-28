@@ -77,7 +77,7 @@ class BackupTarget(Tree):
             pass
         BackupTarget._write_id_file(self.absolute(''), self.id)
 
-    def refresh(self, may_skip: Callable[[str], bool] = lambda path: False):
+    def refresh(self, may_skip: Callable[[str], bool] = lambda path: False):  # type: ignore[override] # fixed options
         if not self.is_available():
             log.info(f'target is offline: {self.name} at {self.root}')
             return

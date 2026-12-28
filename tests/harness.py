@@ -177,7 +177,8 @@ class Sandbox:
         command = [_FAILING_CLI, *failing, self.root] if failing else ['-m', 'alviss_backup']
         process = subprocess.run(
             [sys.executable, *map(str, [*command, *args])], input=answers, capture_output=True, encoding='utf-8',
-            env={**os.environ, 'PYTHONUTF8': '1', 'COLUMNS': '1000', 'TERM': 'dumb', 'NO_COLOR': '1'}, timeout=60
+            env={**os.environ, 'PYTHONUTF8': '1', 'COLUMNS': '1000', 'TERM': 'dumb', 'NO_COLOR': '1'}, timeout=60,
+            check=False
         )
         return Result(process.returncode, ' '.join((process.stdout + process.stderr).split()))
 
@@ -308,7 +309,7 @@ class Sandbox:
     @staticmethod
     def _copy(source: Path, destination: Path):
         # with its default copy function, copytree takes the times from the directory listing, outdated on windows
-        shutil.copytree(source, destination, symlinks=True, copy_function=lambda src, dst: shutil.copy2(src, dst))
+        shutil.copytree(source, destination, symlinks=True, copy_function=lambda src, dst: shutil.copy2(src, dst))  # noqa: PLW0108
 
     def _everything(self) -> Snapshot:
         return snapshot(self.root)

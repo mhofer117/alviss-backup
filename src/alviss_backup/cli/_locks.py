@@ -32,7 +32,7 @@ class Locks:
             self._add(path, f'state file {state_file}')
         except OSError as error:
             log.error(f'cannot create lock file {path}: {error}')
-            raise typer.Exit(1)
+            raise typer.Exit(1) from error
 
     def add_targets(self, targets: List[BackupTarget]):
         for target in targets:
@@ -52,7 +52,7 @@ class Locks:
         lock = FileLock(path)
         try:
             lock.acquire()
-        except BlockingIOError:
+        except BlockingIOError as error:
             log.error(f'{description} is in use by another alviss-backup process')
-            raise typer.Exit(1)
+            raise typer.Exit(1) from error
         self._locks[path] = lock

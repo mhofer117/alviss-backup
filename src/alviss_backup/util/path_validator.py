@@ -31,10 +31,10 @@ class PathValidator:
 
         try:
             st = os.stat(rv)
-        except OSError:
+        except OSError as error:
             if not self.exists:
                 return rv
-            raise ValueError("Path must already exist.")
+            raise ValueError("Path must already exist.") from error
 
         if not self.file_okay and stat.S_ISREG(st.st_mode):
             raise ValueError("Path must not be a file.")

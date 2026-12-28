@@ -52,8 +52,9 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
                     target.move_file(file, posixpath.join(archive_path, file.path))
 
         archive_root = target.absolute(archive_directory)
+        archives: List[str]
         if os.path.isdir(archive_root):
-            archives: List[str] = [
+            archives = [
                 a.name for a in
                 filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
             ]
@@ -70,7 +71,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
                     target,
                     dry_run
                 )
-            archives: List[str] = [
+            archives = [
                 a.name for a in
                 filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
             ]

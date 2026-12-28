@@ -57,9 +57,8 @@ class BackupBundles(dict):
     def _bundle_files(from_nodes: List[TreeNode], tree: Tree, depth, max_depth) -> List[BackupBundle]:
         bundles: List[BackupBundle] = []
         for node in from_nodes:
-            if isinstance(node, FileNode):
-                if node.state == BackupState.NOT_BACKED_UP:
-                    bundles.append(BackupBundle(node.path, [node]))
+            if isinstance(node, FileNode) and node.state == BackupState.NOT_BACKED_UP:
+                bundles.append(BackupBundle(node.path, [node]))
             if isinstance(node, DirNode) and node.children:
                 if depth < max_depth:
                     bundles.extend(BackupBundles._bundle_files(tree.children(node), tree, depth + 1, max_depth))

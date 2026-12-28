@@ -16,19 +16,20 @@ def create_path_for_file(
     target_archive_prefix: Optional[str] = None, source_archive_prefix: Optional[str] = None,
     dry_run: bool = False
 ):
+    parents: List[str]
     if target_archive_prefix:
         # create archive path with permissions/ownership of source_tree root directory
         root: DirNode | None = source_tree.get_dir("")
         if not root:
             raise ValueError("Source tree root directory not found")
-        parents: List[str] = _extract_directories_from_path(target_archive_prefix, True)
+        parents = _extract_directories_from_path(target_archive_prefix, True)
         while parents:
             _create_path(parents.pop(), target, root, dry_run)
     if source_archive_prefix:
         file_relative_path = posixpath.relpath(file_path, source_archive_prefix)
-        parents: List[str] = _extract_directories_from_path(file_relative_path, False)
+        parents = _extract_directories_from_path(file_relative_path, False)
     else:
-        parents: List[str] = _extract_directories_from_path(file_path, False)
+        parents = _extract_directories_from_path(file_path, False)
     while parents:
         path = parents.pop()
         if source_archive_prefix:

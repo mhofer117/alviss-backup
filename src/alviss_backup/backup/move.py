@@ -72,8 +72,7 @@ def perform_moves(targets: List[BackupTarget], source_tree: Tree, dry_run: bool)
         clean_obsolete_dirs([target])
         for file in moved_files:
             # moved_to has already been verified by calling is_movable above, so it is safe to use it here
-            # noinspection bad-assignment
-            moved_to: str = file.moved_to
+            moved_to: str = file.moved_to  # type: ignore[assignment]
             try:
                 create_path_for_file(target, moved_to, source_tree)
                 _move(target, file, moved_to)

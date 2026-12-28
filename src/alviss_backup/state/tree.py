@@ -65,9 +65,9 @@ class TreeNode:
         size: int = json_dct['size']
         mtime: float = json_dct['mtime']
         mode: int = json_dct['mode']
-        uid: int | None = json_dct.get('uid', None)
-        gid: int | None = json_dct.get('gid', None)
-        _size_on_disk: int | None = json_dct.get('size_on_disk', None)
+        uid: int | None = json_dct.get('uid')
+        gid: int | None = json_dct.get('gid')
+        _size_on_disk: int | None = json_dct.get('size_on_disk')
         if json_dct['type'] == NodeType.DIRECTORY:
             children: List[str] = json_dct.get('children', [])
             return DirNode(
@@ -77,9 +77,9 @@ class TreeNode:
             )
         if json_dct['type'] == NodeType.FILE:
             state: str = json_dct.get('state', BackupState.NOT_BACKED_UP)
-            removed_at: Optional[float] = json_dct.get('removed_at', None)
-            moved_to: Optional[str] = json_dct.get('moved_to', None)
-            link_target: Optional[str] = json_dct.get('link_target', None)
+            removed_at: Optional[float] = json_dct.get('removed_at')
+            moved_to: Optional[str] = json_dct.get('moved_to')
+            link_target: Optional[str] = json_dct.get('link_target')
             return FileNode(
                 path,
                 depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk,
@@ -195,7 +195,7 @@ class Tree:
         return nodes
 
     def get(self, path: str) -> Optional[TreeNode]:
-        if path in self._nodes.keys():
+        if path in self._nodes:
             return self._nodes[path]
         else:
             return None
@@ -223,7 +223,7 @@ class Tree:
             children.append(child_found)
         return children
 
-    def all_files_below(self, below: List[TreeNode | None]) -> List[FileNode]:
+    def all_files_below(self, below: Iterable[TreeNode | None]) -> List[FileNode]:
         files: List[FileNode] = []
         for node in below:
             if isinstance(node, DirNode):
@@ -247,7 +247,7 @@ class Tree:
         With follow_junctions=False they are only collected in self.junctions.
         """
         self.device = os.stat(self.absolute('')).st_dev
-        self._nodes: dict = {}
+        self._nodes = {}
         self.skipped = set()
         self.junctions = set()
         real_loop_roots = [os.path.realpath(long_path(root)) for root in loop_roots]
@@ -331,8 +331,8 @@ class Tree:
         uid: Optional[int] = None
         gid: Optional[int] = None
         if getattr(os, 'chown', False):
-            uid: int = entry_stat.st_uid
-            gid: int = entry_stat.st_gid
+            uid = entry_stat.st_uid
+            gid = entry_stat.st_gid
         if is_dir:
             children: Optional[List[TreeNode]] = Tree._walk_dir(
                 path, from_root=relpath, depth=depth + 1, on_unreadable=on_unreadable, on_vanished=on_vanished,
@@ -402,9 +402,8 @@ class Tree:
 
     @staticmethod
     def _is_junction(entry_stat: os.stat_result) -> bool:
-        # os.path.isjunction needs python 3.12. Both attributes only exist on windows
-        tag = getattr(entry_stat, 'st_reparse_tag', 0)
-        return bool(tag) and tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+        # os.path.isjunction needs python 3.12
+        return sys.platform == 'win32' and entry_stat.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
 
     @staticmethod
     def _is_within(path: str, directory: str) -> bool:

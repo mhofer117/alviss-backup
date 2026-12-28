@@ -3,6 +3,7 @@ import logging
 import os
 import sys
 import time
+from contextlib import suppress
 from json import JSONEncoder
 from pathlib import Path
 from typing import Optional
@@ -44,10 +45,8 @@ def save_state(state: State, state_file_path: Path):
 def _atomic_write(path: str, content: str):
     # always the same name, so that a leftover of a killed process does not stay. The locks prevent concurrent writes
     temporary_path = path + state_staging_suffix
-    try:
+    with suppress(FileNotFoundError):
         os.unlink(temporary_path)
-    except FileNotFoundError:
-        pass
     try:
         with open(temporary_path, 'x', opener=_open_private) as f:
             f.write(content)
@@ -56,10 +55,8 @@ def _atomic_write(path: str, content: str):
         flush_drive_cache(temporary_path)
         _replace(temporary_path, path)
     except BaseException:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary_path)
-        except FileNotFoundError:
-            pass
         raise
 
 

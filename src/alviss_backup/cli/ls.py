@@ -48,7 +48,7 @@ def ls_target(target: BackupTarget, query: str) -> dict:
             matches[node] = target.children(node)
         else:
             parent = target.parent(node.path)
-            if not matches.get(parent, None):
+            if not matches.get(parent):
                 matches[parent] = []
             matches[parent].append(node)
     return matches
@@ -74,9 +74,7 @@ def print_matches(matches: dict, target_name: str):
         )
         for node in target_matches:
             mtime = datetime.fromtimestamp(node.mtime)
-            year = mtime.year
-            if year == datetime.now().year:
-                year = mtime.strftime('%H:%M')
+            time_or_year = mtime.strftime('%H:%M') if mtime.year == datetime.now().year else f'{mtime.year}'
             columns = [
                 stat.filemode(node.mode),
             ]
@@ -89,25 +87,25 @@ def print_matches(matches: dict, target_name: str):
                 format_size(node.size_on_disk or 0),
                 mtime.strftime('%b'),
                 mtime.strftime('%d'),
-                f'{year}',
+                time_or_year,
                 escape(posixpath.basename(node.path)),
             ]
             table.add_row(*columns)
         alviss_backup.logging.stdout.print(table)
 
 
-def _user_name(uid: int) -> str:
-    try:
-        return getpwuid(uid).pw_name
-    except KeyError:
-        return str(uid)
+if sys.platform != "win32":
+    def _user_name(uid: int) -> str:
+        try:
+            return getpwuid(uid).pw_name
+        except KeyError:
+            return str(uid)
 
-
-def _group_name(gid: int) -> str:
-    try:
-        return getgrgid(gid).gr_name
-    except KeyError:
-        return str(gid)
+    def _group_name(gid: int) -> str:
+        try:
+            return getgrgid(gid).gr_name
+        except KeyError:
+            return str(gid)
 
 
 @app.command()

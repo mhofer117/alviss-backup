@@ -1,11 +1,15 @@
 import logging
 import os
 import stat
+import sys
+from contextlib import suppress
+from itertools import chain, repeat
 from typing import Optional
 
 log = logging.getLogger("rich")
 
-_permission_error_logged = False
+# only warn once per process to avoid spam on filesystems without permission support
+_permission_error_levels = chain([logging.WARNING], repeat(logging.DEBUG))
 
 
 def set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int]):
@@ -16,7 +20,7 @@ def set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int])
     if os.path.islink(dst):
         follow_symlinks = False
     # ignore flags and extended filesystem attributes (for now), see shutil.copystat/shutil._copyxattr
-    if getattr(os, 'chown', False) and (uid is not None or gid is not None):
+    if sys.platform != 'win32' and (uid is not None or gid is not None):
         # copy ownership if possible, before the mode because changing the owner clears the setuid and setgid bits
         if uid is None:
             uid = -1  # leave unchanged
@@ -28,10 +32,8 @@ def set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int])
             _log_permission_error(dst, e)
             # like "cp -p": do not grant the special bits to another owner, but keep at least the group
             mode &= ~(stat.S_ISUID | stat.S_ISGID | stat.S_ISVTX)
-            try:
+            with suppress(OSError):
                 os.chown(dst, -1, gid, follow_symlinks=False)
-            except OSError:
-                pass
     # skip symlink permissions if the os does not support it (according to python..)
     if follow_symlinks or os.chmod in os.supports_follow_symlinks:
         try:
@@ -42,8 +44,4 @@ def set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int])
 
 
 def _log_permission_error(dst: str, e: OSError):
-    # only warn once per process to avoid spam on filesystems without permission support
-    global _permission_error_logged
-    level = logging.DEBUG if _permission_error_logged else logging.WARNING
-    _permission_error_logged = True
-    log.log(level, f'could not set permissions of "{dst}": {e}')
+    log.log(next(_permission_error_levels), f'could not set permissions of "{dst}": {e}')

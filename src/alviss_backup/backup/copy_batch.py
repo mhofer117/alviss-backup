@@ -160,12 +160,12 @@ class CopyBatch:
         return os.open(path, flags, 0o600)
 
     @staticmethod
-    def _sync(paths: List[str]) -> Dict[str, OSError | None]:
+    def _sync(paths: List[str]) -> Dict[str, OSError]:
         """Writes the files to disk, returns the errors of the ones for which this failed."""
         if not paths:
             return {}
         with ThreadPoolExecutor(sync_threads) as pool:
-            errors = {path: error for path, error in zip(paths, pool.map(CopyBatch._fsync, paths)) if error}
+            errors = {path: error for path, error in zip(paths, pool.map(CopyBatch._fsync, paths), strict=True) if error}
         synced = [path for path in paths if path not in errors]
         if synced:
             flush_drive_cache(synced[-1])

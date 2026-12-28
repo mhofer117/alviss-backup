@@ -1,3 +1,4 @@
+import io
 import signal
 import sys
 
@@ -11,7 +12,7 @@ def _interrupt(signum, frame):
 
 def cli():
     # redirected output is not utf-8 on windows, escape file names it cannot encode instead of crashing
-    if sys.stdout:
+    if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors='backslashreplace')
     for name in ('SIGTERM', 'SIGHUP', 'SIGBREAK'):  # SIGHUP is unix only, SIGBREAK windows only
         signum = getattr(signal, name, None)

@@ -107,7 +107,7 @@ class State:
                     size += sum(len(c) if c.isascii() else 12 * len(c) for c in children) + 4 * len(children)
         return size
 
-    def update_states(self, excludes: Optional[List[str]]):
+    def update_states(self, excludes: Optional[List[str]]):  # noqa: C901
         if not excludes:
             excludes = []
         excludes.append(f'^{re.escape(target_state_file)}$')
@@ -222,7 +222,9 @@ class State:
             moved = target.get_moved()
             backed_up = target.get_backed_up()
             backed_up_size = sum(c.size for c in backed_up + moved)
-            log.info(f' -> {len(backed_up + moved)} backed up, size: {format_size(backed_up_size)}, {len(moved)} files moved')
+            log.info(
+                f' -> {len(backed_up + moved)} backed up, size: {format_size(backed_up_size)}, {len(moved)} files moved'
+            )
             archived = target.get_archived()
             archived_size = sum(c.size for c in archived)
             log.info(f' -> {len(archived)} archived, size: {format_size(archived_size)}')
@@ -241,11 +243,12 @@ class State:
         state_file = f'{state_file_path.absolute()}'
         if os.path.isfile(state_file):
             log.info(f'loading state file {state_file}')
+            state: State
             try:
                 with open(state_file) as f:
-                    state: State = json.load(f, object_hook=State.from_json)
+                    state = json.load(f, object_hook=State.from_json)
             except (json.JSONDecodeError, TypeError) as error:
-                raise ValueError(f'Invalid state file "{state_file}": {error}')
+                raise ValueError(f'Invalid state file "{state_file}": {error}') from error
             if source_root_path:
                 root = f'{source_root_path.absolute()}'
                 if state.tree.root != root:
@@ -268,7 +271,7 @@ class State:
                     ).validate),
                 ])
             root = f'{source_root_path.absolute()}'
-            state: State = State(Tree(root, []), [])
+            state = State(Tree(root, []), [])
             log.info(f'backup root directory is {state.tree.root}')
             return state
 

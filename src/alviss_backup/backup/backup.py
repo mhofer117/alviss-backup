@@ -63,6 +63,10 @@ def backup(
                 total=files_size, suffix='', current=current, count=len(files), count_len=len(str(len(files)))
             )
             batch = CopyBatch(target, failed, check_source)
+
+            def progress(chunk: int, task=files_task):
+                target_progress.update(task, advance=chunk)
+
             try:
                 for index, file in enumerate(files):
                     if not target.is_available():
@@ -86,7 +90,6 @@ def backup(
                         log.error(f'cannot create the directory of {file.path} in {target.name}: {error}')
                         failed.append(f'{file.path} ({target.name})')
                         continue
-                    progress: Callable[[int], None] = lambda chunk: target_progress.update(files_task, advance=chunk)
                     if not dry_run:
                         make_parent_writable(target, file.path)
                         batch.add(src, file, original, progress)

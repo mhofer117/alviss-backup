@@ -10,6 +10,7 @@ WHERE      the number of the write operation below ROOT, starting at 1,
 """
 import os
 import sys
+from itertools import count
 
 WRITE_EVENTS = {
     'os.chmod', 'os.chown', 'os.link', 'os.mkdir', 'os.remove', 'os.rename', 'os.rmdir', 'os.symlink', 'os.truncate',
@@ -20,7 +21,7 @@ WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT
 action, where, root = sys.argv[1:4]
 del sys.argv[1:4]
 root = os.path.normcase(root)
-count = 0
+numbers = count(1)
 record = os.open(where, os.O_WRONLY | os.O_CREAT | os.O_TRUNC) if action == 'record' else None
 
 
@@ -31,7 +32,6 @@ def fail():
 
 
 def hook(event: str, args: tuple):
-    global count
     if event == 'open':
         path, _, flags = args
         if not isinstance(flags, int) or not flags & WRITE_FLAGS:
@@ -42,11 +42,11 @@ def hook(event: str, args: tuple):
         return
     if not isinstance(path, str) or root not in os.path.normcase(path):
         return
-    count += 1
+    number = next(numbers)
     if record is not None:
         os.write(record, f'{event} {path}\n'.encode())
     elif where.isdigit():
-        if count == int(where):
+        if number == int(where):
             fail()
     elif event == 'os.rename' and os.path.normcase(args[1]).endswith(os.path.normcase(where)):
         fail()

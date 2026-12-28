@@ -36,6 +36,6 @@ def common_options(
     if verbose:
         log.setLevel(logging.DEBUG)
     elif quiet:
-        log.setLevel(logging.WARN)
+        log.setLevel(logging.WARNING)
     else:
         log.setLevel(logging.INFO)
