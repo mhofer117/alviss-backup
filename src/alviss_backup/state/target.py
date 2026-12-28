@@ -5,7 +5,7 @@ import uuid
 from pathlib import PurePosixPath
 from typing import Callable, Dict, List, Optional, Set
 
-from alviss_backup.constants import target_state_file, target_id_file
+from alviss_backup.constants import archive_directory, target_state_file, target_id_file
 from alviss_backup.util import disk_block_size, size_on_disk
 from .tree import Tree, TreeNode, FileNode, BackupState
 
@@ -58,6 +58,11 @@ class BackupTarget(Tree):
     def is_target_directory(root: str) -> bool:
         """Whether the directory was already set up as a target, even if its id is damaged."""
         return any(os.path.lexists(os.path.join(root, name)) for name in (target_state_file, target_id_file))
+
+    @staticmethod
+    def is_archive_path(path: str) -> bool:
+        """Whether a node path is the archive directory or inside it, other names may start with the same characters."""
+        return path == archive_directory or path.startswith(archive_directory + '/')
 
     def replace_disk(self, root: str):
         """Continues the target on another disk. Nothing is known about its content until it is scanned."""

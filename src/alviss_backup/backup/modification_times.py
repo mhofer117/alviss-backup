@@ -2,7 +2,6 @@ import logging
 import os
 from typing import List
 
-from alviss_backup.constants import archive_directory
 from alviss_backup.state import Tree, BackupTarget
 from alviss_backup.util import mtimes_equal
 
@@ -20,7 +19,7 @@ def sync_pending_directory_times(targets: List[BackupTarget], dry_run):
             if node.path == "":
                 # do not sync mtime of root path
                 continue
-            elif node.path.startswith(archive_directory) and node.depth < 2:
+            elif BackupTarget.is_archive_path(node.path) and node.depth < 2:
                 # do not sync mtime of archive directories itself
                 continue
             log.debug(f'updating mtime of {node.path} in {target.name}')

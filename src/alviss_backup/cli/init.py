@@ -6,7 +6,7 @@ from typing import Annotated, List
 
 import typer
 
-from alviss_backup.constants import archive_directory, target_state_file, target_id_file
+from alviss_backup.constants import archive_directory, state_staging_suffix, target_state_file, target_id_file
 from alviss_backup.logging import log
 from alviss_backup.state import State, BackupTarget, Tree, save_state, \
     init_state
@@ -148,9 +148,10 @@ def confirm_existing_content(existing_files: Tree) -> bool:
 
 def warn_about_existing_files(existing_files: Tree) -> bool:
     """Returns whether there are any."""
+    own_files = (target_state_file, target_state_file + state_staging_suffix, target_id_file)
     files = [
         file for file in existing_files.all_files()
-        if file.path not in (target_state_file, target_id_file) and not file.path.startswith(archive_directory)
+        if file.path not in own_files and not BackupTarget.is_archive_path(file.path)
     ]
     if not files:
         return False

@@ -2,13 +2,12 @@ import json
 import logging
 import os
 import sys
-import tempfile
 import time
 from json import JSONEncoder
 from pathlib import Path
 from typing import Optional
 
-from alviss_backup.constants import target_state_file
+from alviss_backup.constants import state_staging_suffix, target_state_file
 from alviss_backup.util import flush_drive_cache
 from .state import State
 from .tree import Tree, TreeNode
@@ -43,10 +42,14 @@ def save_state(state: State, state_file_path: Path):
 
 
 def _atomic_write(path: str, content: str):
-    directory = os.path.dirname(path) or '.'
-    fd, temporary_path = tempfile.mkstemp(prefix='.alviss-', dir=directory, text=True)
+    # always the same name, so that a leftover of a killed process does not stay. The locks prevent concurrent writes
+    temporary_path = path + state_staging_suffix
     try:
-        with os.fdopen(fd, 'w') as f:
+        os.unlink(temporary_path)
+    except FileNotFoundError:
+        pass
+    try:
+        with open(temporary_path, 'x', opener=_open_private) as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
@@ -58,6 +61,10 @@ def _atomic_write(path: str, content: str):
         except FileNotFoundError:
             pass
         raise
+
+
+def _open_private(path: str, flags: int) -> int:
+    return os.open(path, flags, 0o600)
 
 
 def _replace(src: str, dst: str):

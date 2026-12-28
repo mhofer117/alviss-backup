@@ -1,4 +1,6 @@
 target_state_file = '.alviss-state-target.json'
+# appended to the name of a state file while it is being written, a leftover is replaced by the next save
+state_staging_suffix = '.alviss-tmp'
 archive_directory = '.alviss-archive'
 # temporary name of files in the target root while they are being moved
 move_staging_prefix = '.alviss-move-'

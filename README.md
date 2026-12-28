@@ -55,7 +55,6 @@ uv sync
 * [x] prevent out of space with many small files due to disk block size
 * [x] detect moves if possible, verify before moving
 * [x] ls targets
-* [ ] replace init assistant and possibly other runtime prompts with invidivual command line actionas and agruments
 * [ ] tests
 * [ ] search/list targets
 * [ ] restore, partial restore

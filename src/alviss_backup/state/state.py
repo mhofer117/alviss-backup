@@ -11,8 +11,8 @@ from typing import Annotated, Callable, List, Optional
 
 import typer
 
-from alviss_backup.constants import archive_directory, copy_staging_prefix, move_staging_prefix, target_state_file, \
-    target_id_file
+from alviss_backup.constants import archive_directory, copy_staging_prefix, move_staging_prefix, state_staging_suffix, \
+    target_state_file, target_id_file
 from alviss_backup.util import format_size, PathValidator
 from .target import BackupTarget
 from .tree import Tree, FileNode, BackupState
@@ -111,6 +111,7 @@ class State:
         if not excludes:
             excludes = []
         excludes.append(f'^{re.escape(target_state_file)}$')
+        excludes.append(f'^{re.escape(target_state_file + state_staging_suffix)}$')
         excludes.append(f'^{re.escape(target_id_file)}$')
         exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
         # ignored directories which could not be read are ignored on all sides, nothing below them counts as removed
@@ -152,7 +153,7 @@ class State:
                         and not is_in_the_way(node.path):
                     log.debug(f"ignoring target file {node.path}")
                     node.state = BackupState.IGNORE
-                elif node.path.startswith(archive_directory):
+                elif BackupTarget.is_archive_path(node.path):
                     node.state = BackupState.ARCHIVED
                 elif current_item and node.equals(current_item):
                     node.state = BackupState.BACKED_UP
