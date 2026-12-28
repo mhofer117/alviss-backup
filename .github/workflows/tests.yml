@@ -1,0 +1,105 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: '3.15'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - run: uv run --no-sync ruff check --output-format github
+      - run: uv run --no-sync ruff format --diff
+        if: always()
+      # each system has its own code, which is only checked for that system
+      - run: uv run --no-sync mypy --platform linux
+        if: always()
+      - run: uv run --no-sync mypy --platform win32
+        if: always()
+      - run: uv run --no-sync mypy --platform darwin
+        if: always()
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest] # macos-latest disabled for now
+        python: ['3.11', '3.15']
+        include:
+          - {os: ubuntu-latest, python: '3.12'}
+          - {os: ubuntu-latest, python: '3.13'}
+          - {os: ubuntu-latest, python: '3.14'}
+    name: ${{ matrix.os }}, python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      COVERAGE_FILE: coverage-${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      # on windows, the default directory for temporary files is on another drive than the project, which may be slower
+      - run: uv run --no-sync pytest -n auto --basetemp "${{ runner.temp }}/pytest"
+        if: matrix.python != '3.15'
+      # coverage is measured with one python version on each system, and only with the quick tests:
+      # the slow tests only add little coverage because they test edge-cases, but would take several times longer with coverage
+      - run: uv run --no-sync coverage run -m pytest -n auto -m "not slow" --basetemp "${{ runner.temp }}/pytest-quick"
+        if: matrix.python == '3.15'
+      - run: uv run --no-sync pytest -n auto -m slow --basetemp "${{ runner.temp }}/pytest-slow"
+        if: ${{ !cancelled() && matrix.python == '3.15' }}
+      - run: uv run --no-sync coverage combine
+        if: matrix.python == '3.15'
+      - uses: actions/upload-artifact@v7
+        if: matrix.python == '3.15'
+        with:
+          name: coverage-${{ matrix.os }}
+          path: coverage-${{ matrix.os }}
+          retention-days: 1
+          overwrite: true # if the run is repeated
+
+  coverage:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: '3.15'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*-latest # not the report of a previous attempt
+          path: measured
+          merge-multiple: true
+      - run: uv run --no-sync coverage combine measured/*
+      - run: uv run --no-sync coverage report --format markdown >> "$GITHUB_STEP_SUMMARY"
+      - run: uv run --no-sync coverage html
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: htmlcov
+          overwrite: true
+      - run: uv run --no-sync coverage report --fail-under 85

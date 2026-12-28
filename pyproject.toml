@@ -1,26 +1,99 @@
-[build-system]
-requires = ["setuptools", "setuptools-scm"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "alviss-backup"
-authors = [
-    {name = "Marcel Hofer", email = "m.hofer117@gmail.com"},
-]
+version = "0.2.0"
 description = "Backup one big directory to multiple disks that can be unmounted when full"
 readme = "README.md"
-requires-python = ">=3.7"
+authors = [
+    { name = "Marcel Hofer", email = "3976393+mhofer117@users.noreply.github.com" }
+]
+requires-python = ">=3.11"
 keywords = ["alviss", "backup"]
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: System Administrators",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
-    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: System :: Archiving :: Backup",
 ]
 dependencies = [
-    'typer[all]',
-    'python-pidfile'
+    "pydantic>=2.14.4",
+    "rich>=15.0.0",
+    "typer>=0.29.5",
 ]
-dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/mhofer117/alviss-backup"
+Issues = "https://github.com/mhofer117/alviss-backup/issues"
 
 [project.scripts]
-alviss-backup = "alviss_backup.main:cli"
+alviss = "alviss_backup.main:cli"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "coverage>=7.18.1",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: takes several seconds, skip with -m 'not slow'"]
+
+[tool.coverage.run]
+source_pkgs = ["alviss_backup"]
+branch = true
+relative_files = true
+# the tests run the command line as subprocesses, and terminate some of them with os._exit
+parallel = true
+patch = ["subprocess", "_exit"]
+disable_warnings = ["module-not-imported", "no-data-collected"] # pytest itself does not import the code
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.mypy]
+files = ["src"]
+check_untyped_defs = true
+
+[tool.ruff]
+line-length = 125 # as in .editorconfig, also for the formatter
+
+[tool.ruff.lint]
+extend-select = [ # in addition to the default rules of ruff, which already include I (isort) and PIE
+    "E",   # pycodestyle errors
+    "F",   # Pyflakes (unused imports, undefined variables)
+    "UP",  # pyupgrade (modernizes Python syntax)
+    "B",   # flake8-bugbear (catches likely bugs and design issues)
+    "SIM", # flake8-simplify (simplifies overly complex code)
+    "C4", # simplifications
+    "C90", # complexity
+    "LOG", # logging
+    "PLE", "PLW", # pylint errors and warnings
+    "RUF", # ruff
+    "S", # security
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 16
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"] # imported for others
+"tests/*" = ["S101", "S603"] # assert and subprocess
