@@ -82,6 +82,7 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [x] linting, coverage, code scanning and quality
 * [x] publish (pipeline) to pypi
 * [ ] dependabot
+* [ ] re-enable macos builds in CI when github runners are available again
 * [ ] search/list targets
 * [ ] restore, partial restore
     * [ ] allow providing a list of files to restore from a textfile (use-case mergerfs, would need a seperate script during backups to create the list for individual disks - not part of alviss but may provide a hint and example in the readme)
