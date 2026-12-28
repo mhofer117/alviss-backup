@@ -1,7 +1,6 @@
 import logging
-from typing import List
 
-from alviss_backup.state import Tree, BackupState, BackupTarget
+from alviss_backup.state import BackupState, BackupTarget, Tree
 from alviss_backup.util import format_size, paths_overlap
 
 log = logging.getLogger("rich")
@@ -9,7 +8,7 @@ log = logging.getLogger("rich")
 max_removal_ratio = 0.25
 
 
-def check_overlaps(targets: List[BackupTarget], source_root: str) -> bool:
+def check_overlaps(targets: list[BackupTarget], source_root: str) -> bool:
     """Returns False if a target overlaps with the source or another target, which would destroy files."""
     valid = True
     for index, target in enumerate(targets):
@@ -23,7 +22,7 @@ def check_overlaps(targets: List[BackupTarget], source_root: str) -> bool:
     return valid
 
 
-def check_removals(targets: List[BackupTarget], source_tree: Tree) -> bool:
+def check_removals(targets: list[BackupTarget], source_tree: Tree) -> bool:
     """Returns False if the source looks broken, e.g. because it is not mounted."""
     if all(file.state == BackupState.IGNORE for file in source_tree.all_files()):
         log.error(f'source is empty: {source_tree.root}')

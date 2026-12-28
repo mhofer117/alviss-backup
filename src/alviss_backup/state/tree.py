@@ -4,15 +4,15 @@ import os
 import posixpath
 import stat
 import sys
-from enum import Enum
-from typing import Callable, Iterable, List, Optional, Set, Tuple
+from collections.abc import Callable, Iterable
+from enum import StrEnum
 
 from alviss_backup.util import long_path, mtimes_equal, size_on_disk
 
 log = logging.getLogger("rich")
 
 
-class BackupState(str, Enum):
+class BackupState(StrEnum):
     IGNORE = 'IGNORE'
     NOT_BACKED_UP = 'NOT_BACKED_UP'
     BACKED_UP = 'BACKED_UP'
@@ -20,23 +20,17 @@ class BackupState(str, Enum):
     OBSOLETE = 'OBSOLETE'
     ARCHIVED = 'ARCHIVED'
 
-    def __str__(self):
-        return str(self.value)
 
-
-class NodeType(str, Enum):
+class NodeType(StrEnum):
     DIRECTORY = 'DIRECTORY'
     FILE = 'FILE'
-
-    def __str__(self):
-        return str(self.value)
 
 
 class TreeNode:
     def __init__(
         self,
         _type: NodeType, path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int]
+        depth: int, size: int, mtime: float, mode: int, uid: int | None, gid: int | None, _size_on_disk: int | None
     ):
         self.type: NodeType = _type
         self.path: str = path  # relative to the tree root, with / on all systems, see Tree.absolute
@@ -44,9 +38,9 @@ class TreeNode:
         self.size: int = size
         self.mtime: float = mtime
         self.mode: int = mode
-        self.uid: Optional[int] = uid
-        self.gid: Optional[int] = gid
-        self.size_on_disk: Optional[int] = _size_on_disk
+        self.uid: int | None = uid
+        self.gid: int | None = gid
+        self.size_on_disk: int | None = _size_on_disk
 
     def get_size_on_disk(self):
         if self.size_on_disk and self.size_on_disk > 0:
@@ -69,7 +63,7 @@ class TreeNode:
         gid: int | None = json_dct.get('gid')
         _size_on_disk: int | None = json_dct.get('size_on_disk')
         if json_dct['type'] == NodeType.DIRECTORY:
-            children: List[str] = json_dct.get('children', [])
+            children: list[str] = json_dct.get('children', [])
             return DirNode(
                 path,
                 depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk,
@@ -77,9 +71,9 @@ class TreeNode:
             )
         if json_dct['type'] == NodeType.FILE:
             state: str = json_dct.get('state', BackupState.NOT_BACKED_UP)
-            removed_at: Optional[float] = json_dct.get('removed_at')
-            moved_to: Optional[str] = json_dct.get('moved_to')
-            link_target: Optional[str] = json_dct.get('link_target')
+            removed_at: float | None = json_dct.get('removed_at')
+            moved_to: str | None = json_dct.get('moved_to')
+            link_target: str | None = json_dct.get('link_target')
             return FileNode(
                 path,
                 depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk,
@@ -101,10 +95,10 @@ class DirNode(TreeNode):
     def __init__(
         self,
         path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int],
-        children: List[str]
+        depth: int, size: int, mtime: float, mode: int, uid: int | None, gid: int | None, _size_on_disk: int | None,
+        children: list[str]
     ):
-        self.children: List[str] = children
+        self.children: list[str] = children
         TreeNode.__init__(
             self, NodeType.DIRECTORY, path,
             depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk
@@ -119,14 +113,14 @@ class FileNode(TreeNode):
     def __init__(
         self,
         path: str, *,
-        depth: int, size: int, mtime: float, mode: int, uid: Optional[int], gid: Optional[int], _size_on_disk: Optional[int],
-        state: BackupState = BackupState.NOT_BACKED_UP, removed_at: Optional[float] = None, moved_to: Optional[str] = None,
-        link_target: Optional[str] = None,
+        depth: int, size: int, mtime: float, mode: int, uid: int | None, gid: int | None, _size_on_disk: int | None,
+        state: BackupState = BackupState.NOT_BACKED_UP, removed_at: float | None = None, moved_to: str | None = None,
+        link_target: str | None = None,
     ):
-        self.link_target: Optional[str] = link_target  # only set for symlinks
+        self.link_target: str | None = link_target  # only set for symlinks
         self.state: BackupState = state
-        self.removed_at: Optional[float] = removed_at
-        self.moved_to: Optional[str] = moved_to
+        self.removed_at: float | None = removed_at
+        self.moved_to: str | None = moved_to
         TreeNode.__init__(
             self, NodeType.FILE, path,
             depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=_size_on_disk
@@ -147,15 +141,15 @@ class FileNode(TreeNode):
 
 
 class Tree:
-    def __init__(self, root: str, nodes: List[TreeNode]):
+    def __init__(self, root: str, nodes: list[TreeNode]):
         self.root = root
         self._nodes: dict = {}
         # ignored because they could not be read or were deleted while being read, not part of the tree
-        self.skipped: Set[str] = set()
+        self.skipped: set[str] = set()
         # junctions (windows) which were not followed, not part of the tree either
-        self.junctions: Set[str] = set()
+        self.junctions: set[str] = set()
         # the file system of the root when it was loaded from disk
-        self.device: Optional[int] = None
+        self.device: int | None = None
         self._add_all(nodes)
 
     def absolute(self, path: str) -> str:
@@ -167,12 +161,12 @@ class Tree:
     def _add(self, node: TreeNode):
         self._nodes[node.path] = node
 
-    def _add_all(self, nodes: List[TreeNode]):
+    def _add_all(self, nodes: list[TreeNode]):
         for node in nodes:
             self._nodes[node.path] = node
 
-    def all(self) -> List[TreeNode]:
-        nodes: List[TreeNode] = []
+    def all(self) -> list[TreeNode]:
+        nodes: list[TreeNode] = []
         for node in self._nodes.values():
             if isinstance(node, TreeNode):
                 nodes.append(node)
@@ -180,42 +174,42 @@ class Tree:
                 log.error(f"Invalid node in tree: {node}")
         return nodes
 
-    def all_dirs(self) -> List[DirNode]:
-        nodes: List[DirNode] = []
+    def all_dirs(self) -> list[DirNode]:
+        nodes: list[DirNode] = []
         for node in self.all():
             if isinstance(node, DirNode):
                 nodes.append(node)
         return nodes
 
-    def all_files(self) -> List[FileNode]:
-        nodes: List[FileNode] = []
+    def all_files(self) -> list[FileNode]:
+        nodes: list[FileNode] = []
         for node in self.all():
             if isinstance(node, FileNode):
                 nodes.append(node)
         return nodes
 
-    def get(self, path: str) -> Optional[TreeNode]:
+    def get(self, path: str) -> TreeNode | None:
         if path in self._nodes:
             return self._nodes[path]
         else:
             return None
 
-    def get_dir(self, path: str) -> Optional[DirNode]:
+    def get_dir(self, path: str) -> DirNode | None:
         node = self.get(path)
         if isinstance(node, DirNode):
             return node
         else:
             return None
 
-    def get_file(self, path: str) -> Optional[FileNode]:
+    def get_file(self, path: str) -> FileNode | None:
         node = self.get(path)
         if isinstance(node, FileNode):
             return node
         else:
             return None
 
-    def children(self, node: DirNode) -> List[TreeNode]:
-        children: List[TreeNode] = []
+    def children(self, node: DirNode) -> list[TreeNode]:
+        children: list[TreeNode] = []
         for child in node.children:
             child_found = self.get(posixpath.join(node.path, child))
             if not child_found:
@@ -223,8 +217,8 @@ class Tree:
             children.append(child_found)
         return children
 
-    def all_files_below(self, below: Iterable[TreeNode | None]) -> List[FileNode]:
-        files: List[FileNode] = []
+    def all_files_below(self, below: Iterable[TreeNode | None]) -> list[FileNode]:
+        files: list[FileNode] = []
         for node in below:
             if isinstance(node, DirNode):
                 files.extend(self.all_files_below(self.children(node)))
@@ -232,7 +226,7 @@ class Tree:
                 files.append(node)
         return files
 
-    def parent(self, path: str) -> Optional[DirNode]:
+    def parent(self, path: str) -> DirNode | None:
         parent = self.get_dir(posixpath.dirname(path))
         return parent
 
@@ -269,7 +263,7 @@ class Tree:
             # it may have been renamed and missed under its new name, so its backup must not be removed in this run
             self.skipped.add(path)
 
-        def enter_junction(disk_path: str, path: str, parents: Tuple[str, ...]) -> Optional[Tuple[str, ...]]:
+        def enter_junction(disk_path: str, path: str, parents: tuple[str, ...]) -> tuple[str, ...] | None:
             """
             parents are the real directories which contain the junctions followed to get here.
             Returns them including the one of this junction, or None if the junction must not be followed.
@@ -311,7 +305,7 @@ class Tree:
     def _build(
         path: str, on_unreadable: Callable[[str], None], on_vanished: Callable[[str, OSError], None],
         enter_junction: Callable
-    ) -> List[TreeNode]:
+    ) -> list[TreeNode]:
         entry_stat = os.stat(path, follow_symlinks=False)
         calculated_size_on_disk: int = size_on_disk(path, entry_stat)
         return Tree._process_node(
@@ -322,25 +316,25 @@ class Tree:
     def _process_node(
         path: str, is_dir: bool, entry_stat: os.stat_result, relpath, depth: int,
         calculated_size_on_disk: int, on_unreadable: Callable[[str], None],
-        on_vanished: Callable[[str, OSError], None], enter_junction: Callable, junction_parents: Tuple[str, ...]
-    ) -> List[TreeNode]:
-        nodes: List[TreeNode] = []
+        on_vanished: Callable[[str, OSError], None], enter_junction: Callable, junction_parents: tuple[str, ...]
+    ) -> list[TreeNode]:
+        nodes: list[TreeNode] = []
         size: int = entry_stat.st_size
         mtime: float = entry_stat.st_mtime
         mode: int = entry_stat.st_mode
-        uid: Optional[int] = None
-        gid: Optional[int] = None
+        uid: int | None = None
+        gid: int | None = None
         if getattr(os, 'chown', False):
             uid = entry_stat.st_uid
             gid = entry_stat.st_gid
         if is_dir:
-            children: Optional[List[TreeNode]] = Tree._walk_dir(
+            children: list[TreeNode] | None = Tree._walk_dir(
                 path, from_root=relpath, depth=depth + 1, on_unreadable=on_unreadable, on_vanished=on_vanished,
                 enter_junction=enter_junction, junction_parents=junction_parents
             )
             if children is None:
                 return []
-            direct_children: List[TreeNode] = list(filter(lambda c: c.depth == depth + 1, children))
+            direct_children: list[TreeNode] = list(filter(lambda c: c.depth == depth + 1, children))
             nodes.append(DirNode(
                 relpath,
                 depth=depth, size=size, mtime=mtime, mode=mode, uid=uid, gid=gid, _size_on_disk=calculated_size_on_disk,
@@ -358,10 +352,10 @@ class Tree:
     @staticmethod
     def _walk_dir(
         path: str, from_root: str, depth: int, on_unreadable: Callable[[str], None],
-        on_vanished: Callable[[str, OSError], None], enter_junction: Callable, junction_parents: Tuple[str, ...]
-    ) -> Optional[List[TreeNode]]:
+        on_vanished: Callable[[str, OSError], None], enter_junction: Callable, junction_parents: tuple[str, ...]
+    ) -> list[TreeNode] | None:
         """Returns None for an unreadable directory which is to be ignored."""
-        entries: List[Tuple[os.DirEntry, os.stat_result]] = []
+        entries: list[tuple[os.DirEntry, os.stat_result]] = []
         try:
             with os.scandir(path) as scan:
                 for entry in scan:
@@ -372,7 +366,7 @@ class Tree:
         except PermissionError:
             on_unreadable(from_root)
             return None
-        nodes: List[TreeNode] = []
+        nodes: list[TreeNode] = []
         for entry, entry_stat in entries:
             relpath: str = posixpath.join(from_root, entry.name)
             try:
@@ -413,7 +407,7 @@ class Tree:
 
     @staticmethod
     def from_json(json_dct: dict):
-        nodes: List[TreeNode] = []
+        nodes: list[TreeNode] = []
         for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))
         return Tree(json_dct['root'], nodes)

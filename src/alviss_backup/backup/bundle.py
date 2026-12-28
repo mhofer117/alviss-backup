@@ -1,15 +1,14 @@
 import logging
-from typing import List, Tuple
+from collections import UserDict
 
-from alviss_backup.state import BackupTarget, BackupState, Tree, TreeNode, \
-    FileNode, DirNode
+from alviss_backup.state import BackupState, BackupTarget, DirNode, FileNode, Tree, TreeNode
 from alviss_backup.util import format_size
 
 log = logging.getLogger("rich")
 
 
 class BackupBundle:
-    def __init__(self, common_path: str, nodes: List[FileNode]):
+    def __init__(self, common_path: str, nodes: list[FileNode]):
         self.common_path = common_path
         self.nodes = nodes
         super().__init__()
@@ -17,30 +16,30 @@ class BackupBundle:
     def oldest_age(self) -> float:
         return min(self.nodes, key=lambda file: file.mtime).mtime
 
-    def get_files_for_backup(self) -> List[FileNode]:
+    def get_files_for_backup(self) -> list[FileNode]:
         return list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, self.nodes))
 
 
-class BackupBundles(dict):
-    def __init__(self, bundles: List[BackupBundle]):
-        self.add_all(bundles)
+class BackupBundles(UserDict[str, BackupBundle]):
+    def __init__(self, bundles: list[BackupBundle]):
         super().__init__()
+        self.add_all(bundles)
 
     def add(self, bundle: BackupBundle):
         self[bundle.common_path] = bundle
 
-    def add_all(self, bundles: List[BackupBundle]):
+    def add_all(self, bundles: list[BackupBundle]):
         for bundle in bundles:
             self[bundle.common_path] = bundle
 
-    def all(self) -> List[BackupBundle]:
-        bundles: List[BackupBundle] = []
+    def all(self) -> list[BackupBundle]:
+        bundles: list[BackupBundle] = []
         for bundle in self.values():
             if isinstance(bundle, BackupBundle):
                 bundles.append(bundle)
         return bundles
 
-    def sorted_by_age_asc(self) -> List[BackupBundle]:
+    def sorted_by_age_asc(self) -> list[BackupBundle]:
         # prioritize bundles with the oldest files
         return sorted(self.all(), key=lambda bundle: bundle.oldest_age())
 
@@ -54,8 +53,8 @@ class BackupBundles(dict):
         )
 
     @staticmethod
-    def _bundle_files(from_nodes: List[TreeNode], tree: Tree, depth, max_depth) -> List[BackupBundle]:
-        bundles: List[BackupBundle] = []
+    def _bundle_files(from_nodes: list[TreeNode], tree: Tree, depth, max_depth) -> list[BackupBundle]:
+        bundles: list[BackupBundle] = []
         for node in from_nodes:
             if isinstance(node, FileNode) and node.state == BackupState.NOT_BACKED_UP:
                 bundles.append(BackupBundle(node.path, [node]))
@@ -70,14 +69,14 @@ class BackupBundles(dict):
         return bundles
 
 
-def plan_bundles(targets: List[BackupTarget], bundles: List[BackupBundle]) -> List[Tuple[BackupTarget, List[FileNode]]]:
-    files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = []
+def plan_bundles(targets: list[BackupTarget], bundles: list[BackupBundle]) -> list[tuple[BackupTarget, list[FileNode]]]:
+    files_for_targets: list[tuple[BackupTarget, list[FileNode]]] = []
     for target in targets:
         if not target.is_available():
             continue
-        target_files: List[FileNode] = []
+        target_files: list[FileNode] = []
         planned_size = 0
-        remaining: List[BackupBundle] = []
+        remaining: list[BackupBundle] = []
         for bundle in bundles:
             bundle_files = bundle.get_files_for_backup()
             bundle_size = sum(file.calculate_size_on_disk(target.block_size) for file in bundle_files)

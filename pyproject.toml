@@ -56,10 +56,14 @@ check_untyped_defs = true
 line-length = 125 # as in .editorconfig
 
 [tool.ruff.lint]
-select = [
-    "E", "W", "F", # pycodestyle, pyflakes
-    "B", # likely bugs
-    "C4", "SIM", "PIE", # simplifications
+extend-select = [ # in addition to the default rules of ruff, which already include I (isort) and PIE
+    "E",   # pycodestyle errors
+    "F",   # Pyflakes (unused imports, undefined variables)
+    "UP",  # pyupgrade (modernizes Python syntax)
+    "B",   # flake8-bugbear (catches likely bugs and design issues)
+    "SIM", # flake8-simplify (simplifies overly complex code)
+    "W", # pycodestyle warnings
+    "C4", # simplifications
     "C90", # complexity
     "LOG", # logging
     "PLE", "PLW", # pylint errors and warnings

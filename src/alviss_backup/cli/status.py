@@ -1,8 +1,9 @@
 import logging
 
 from alviss_backup.logging import log
-from alviss_backup.state import init_state, BackupState
+from alviss_backup.state import BackupState, init_state
 from alviss_backup.util import format_size
+
 from ._app import app, common_arg_state_file
 
 

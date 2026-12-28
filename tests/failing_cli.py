@@ -53,7 +53,7 @@ def hook(event: str, args: tuple):
 
 
 # before the hook is added, importing may write bytecode
-from alviss_backup.main import cli  # noqa: E402
+from alviss_backup.main import cli  # ruff: ignore[E402]
 
 sys.addaudithook(hook)
 try:

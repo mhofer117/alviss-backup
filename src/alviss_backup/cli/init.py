@@ -1,17 +1,17 @@
 import sys
 from pathlib import Path
-from pydantic import AfterValidator, Field
 from shutil import disk_usage
-from typing import Annotated, List
+from typing import Annotated
 
 import typer
+from pydantic import AfterValidator, Field
 
-from alviss_backup.constants import archive_directory, state_staging_suffix, target_state_file, target_id_file
+from alviss_backup.constants import archive_directory, state_staging_suffix, target_id_file, target_state_file
 from alviss_backup.logging import log
-from alviss_backup.state import State, BackupTarget, Tree, save_state, \
-    init_state
-from alviss_backup.util import format_size, paths_overlap, PathValidator
-from ._app import app, common_arg_state_file, common_arg_root
+from alviss_backup.state import BackupTarget, State, Tree, init_state, save_state
+from alviss_backup.util import PathValidator, format_size, paths_overlap
+
+from ._app import app, common_arg_root, common_arg_state_file
 from ._locks import Locks
 
 
@@ -55,7 +55,7 @@ def modify_target(state: State, state_file: Path, locks: Locks):
         type=Annotated[int, Field(ge=1, le=target_count)]
     )
     target = state.targets[selected - 1]
-    other_targets: List[BackupTarget] = list(filter(lambda t: t.name != target.name, state.targets))
+    other_targets: list[BackupTarget] = list(filter(lambda t: t.name != target.name, state.targets))
     old_root = target.root
     configure_target(target, state.tree.root, other_targets)
     if target.root != old_root:
@@ -65,7 +65,7 @@ def modify_target(state: State, state_file: Path, locks: Locks):
     root_action(state, state_file, locks)
 
 
-def configure_target(target: BackupTarget, backup_root: str, other_targets: List[BackupTarget]):
+def configure_target(target: BackupTarget, backup_root: str, other_targets: list[BackupTarget]):
     name: str = typer.prompt("Target name", default=target.name or None, type=str)
     for other_target in other_targets:
         if name == other_target.name:

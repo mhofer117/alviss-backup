@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import Dict, List
+from typing import Self
 
 import typer
 
@@ -14,9 +14,9 @@ class Locks:
     """Prevents that multiple processes modify the same state file or target. Released when the context is left."""
 
     def __init__(self):
-        self._locks: Dict[str, FileLock] = {}
+        self._locks: dict[str, FileLock] = {}
 
-    def __enter__(self) -> 'Locks':
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_):
@@ -34,7 +34,7 @@ class Locks:
             log.error(f'cannot create lock file {path}: {error}')
             raise typer.Exit(1) from error
 
-    def add_targets(self, targets: List[BackupTarget]):
+    def add_targets(self, targets: list[BackupTarget]):
         for target in targets:
             if target.is_available():
                 self.add_target(target)

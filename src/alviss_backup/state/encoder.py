@@ -6,10 +6,10 @@ import time
 from contextlib import suppress
 from json import JSONEncoder
 from pathlib import Path
-from typing import Optional
 
 from alviss_backup.constants import state_staging_suffix, target_state_file
 from alviss_backup.util import flush_drive_cache
+
 from .state import State
 from .tree import Tree, TreeNode
 
@@ -19,7 +19,7 @@ log = logging.getLogger("rich")
 replace_timeout = 30
 
 
-def init_state(state_file: Path, root: Optional[Path] = None, create: bool = False) -> State:
+def init_state(state_file: Path, root: Path | None = None, create: bool = False) -> State:
     if not state_file:
         raise ValueError("No state file specified")
     state = State.init(state_file, root, create)
@@ -48,7 +48,7 @@ def _atomic_write(path: str, content: str):
     with suppress(FileNotFoundError):
         os.unlink(temporary_path)
     try:
-        with open(temporary_path, 'x', opener=_open_private) as f:
+        with open(temporary_path, 'x', encoding='utf-8', opener=_open_private) as f:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())

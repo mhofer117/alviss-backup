@@ -3,16 +3,17 @@ import posixpath
 import stat
 import sys
 from datetime import datetime
-from typing import Annotated, Optional, List
-from alviss_backup.constants import archive_directory
+from typing import Annotated
 
 import typer
 from rich.markup import escape
 from rich.table import Table, box
 
 import alviss_backup.logging
-from alviss_backup.state import State, init_state, DirNode, TreeNode, BackupTarget
+from alviss_backup.constants import archive_directory
+from alviss_backup.state import BackupTarget, DirNode, State, TreeNode, init_state
 from alviss_backup.util import format_size
+
 from ._app import app, common_arg_state_file
 
 if sys.platform != "win32":
@@ -22,12 +23,12 @@ if sys.platform != "win32":
 log = alviss_backup.logging.log
 
 
-def match(query: str, target: BackupTarget, root: Optional[DirNode] = None) -> List[TreeNode]:
+def match(query: str, target: BackupTarget, root: DirNode | None = None) -> list[TreeNode]:
     query_parts = query.rstrip('/').split('/')
-    start_node: DirNode | None = root if root else target.get_dir('')
+    start_node: DirNode | None = root or target.get_dir('')
     if not start_node:
         return []  # nothing has been backed up to this target yet
-    result: List[TreeNode] = []
+    result: list[TreeNode] = []
     if query_parts:
         query_part = query_parts.pop(0)
         if query_part == '':
@@ -56,7 +57,7 @@ def ls_target(target: BackupTarget, query: str) -> dict:
 
 def print_matches(matches: dict, target_name: str):
     parent_dir: DirNode
-    target_matches: List[TreeNode]
+    target_matches: list[TreeNode]
     for parent_dir, target_matches in matches.items():
         path = parent_dir.path
         if not path:
@@ -111,7 +112,7 @@ if sys.platform != "win32":
 @app.command()
 def ls(
     state_file: common_arg_state_file,
-    query: Annotated[Optional[str], typer.Argument(
+    query: Annotated[str | None, typer.Argument(
         help='Path to list, relative to the target root. Each part may use the wildcards *, ? and [...]'
     )] = None,
     include_archived: Annotated[bool, typer.Option("--include-archived")] = False,

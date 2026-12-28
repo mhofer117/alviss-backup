@@ -4,7 +4,6 @@ import stat
 import sys
 from contextlib import suppress
 from itertools import chain, repeat
-from typing import Optional
 
 log = logging.getLogger("rich")
 
@@ -12,7 +11,7 @@ log = logging.getLogger("rich")
 _permission_error_levels = chain([logging.WARNING], repeat(logging.DEBUG))
 
 
-def set_permissions(dst: str, mode: int, uid: Optional[int], gid: Optional[int]):
+def set_permissions(dst: str, mode: int, uid: int | None, gid: int | None):
     # os implementation of chmod is buggy and will error if follow_symlinks is false but not supported,
     # even if src is a file, so the error is useless...
     # for this reason, set follow_symlinks to True unless the file is actually a symlink

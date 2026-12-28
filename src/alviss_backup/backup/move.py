@@ -5,10 +5,10 @@ import posixpath
 import shutil
 import time
 import uuid
-from typing import List
 
 from alviss_backup.constants import move_staging_prefix
-from alviss_backup.state import Tree, BackupState, BackupTarget, FileNode
+from alviss_backup.state import BackupState, BackupTarget, FileNode, Tree
+
 from .cleanup import clean_obsolete_dirs
 from .paths import create_path_for_file
 from .permissions import make_parent_writable
@@ -19,7 +19,7 @@ log = logging.getLogger("rich")
 max_staged_name_bytes = 80
 
 
-def verify_moves(targets: List[BackupTarget], source_tree: Tree):
+def verify_moves(targets: list[BackupTarget], source_tree: Tree):
     """Turns MOVED files which do not match the source into OBSOLETE files. Must run before obsolete files are removed."""
     for target in targets:
         if not target.is_available():
@@ -52,7 +52,7 @@ def verify_moves(targets: List[BackupTarget], source_tree: Tree):
             _reject_move(file, original)
 
 
-def perform_moves(targets: List[BackupTarget], source_tree: Tree, dry_run: bool):
+def perform_moves(targets: list[BackupTarget], source_tree: Tree, dry_run: bool):
     """Moves the files accepted by verify_moves. Must run after obsolete files are removed, never overwrites."""
     for target in targets:
         if not target.is_available():

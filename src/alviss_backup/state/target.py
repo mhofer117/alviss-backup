@@ -2,20 +2,21 @@ import logging
 import os
 import posixpath
 import uuid
+from collections.abc import Callable
 from pathlib import PurePosixPath
-from typing import Callable, Dict, List, Optional, Set
 
-from alviss_backup.constants import archive_directory, target_state_file, target_id_file
+from alviss_backup.constants import archive_directory, target_id_file, target_state_file
 from alviss_backup.util import disk_block_size, size_on_disk
-from .tree import Tree, TreeNode, FileNode, BackupState
+
+from .tree import BackupState, FileNode, Tree, TreeNode
 
 log = logging.getLogger("rich")
 
 
 class BackupTarget(Tree):
     def __init__(
-        self, name: str, root: str, size: int, nodes: List[TreeNode],
-        reserved_size: int = 0, used_size: int = 0, block_size: int = 0, _id: Optional[str] = None
+        self, name: str, root: str, size: int, nodes: list[TreeNode],
+        reserved_size: int = 0, used_size: int = 0, block_size: int = 0, _id: str | None = None
     ):
         super().__init__(root, nodes)
         self.id: str = uuid.uuid4().hex if _id is None else _id
@@ -27,9 +28,9 @@ class BackupTarget(Tree):
         if self.is_available():
             self.block_size = disk_block_size(self.absolute(target_state_file))
         # transient, excluded from the serialized state by StateEncoder
-        self.dirs_pending_mtime: Set[str] = set()
+        self.dirs_pending_mtime: set[str] = set()
         # directories which are temporarily writable during a run and get their permissions applied at the end
-        self.dirs_pending_mode: Dict[str, int] = {}
+        self.dirs_pending_mode: dict[str, int] = {}
 
     def _remove(self, node: TreeNode):
         del self._nodes[node.path]
@@ -46,10 +47,10 @@ class BackupTarget(Tree):
         return False
 
     @staticmethod
-    def read_id(root: str) -> Optional[str]:
+    def read_id(root: str) -> str | None:
         """The id of the target which is stored in the directory, None if there is none or it is not readable."""
         try:
-            with open(os.path.join(root, target_id_file)) as f:
+            with open(os.path.join(root, target_id_file), encoding='utf-8') as f:
                 return f.read().strip() or None
         except (OSError, UnicodeDecodeError):
             return None
@@ -72,7 +73,7 @@ class BackupTarget(Tree):
         self.used_size = 0
 
     def touch_state_file(self):
-        with open(self.absolute(target_state_file), 'a') as _f:
+        with open(self.absolute(target_state_file), 'a', encoding='utf-8') as _f:
             # file has been touched by open call. Existing content is kept until the next save replaces it
             pass
         BackupTarget._write_id_file(self.absolute(''), self.id)
@@ -145,9 +146,9 @@ class BackupTarget(Tree):
         file.depth = len(PurePosixPath(new_path).parents) - 1
         self.add_node(file)
 
-    def paths_with_backed_up_files(self) -> Set[str]:
+    def paths_with_backed_up_files(self) -> set[str]:
         """Paths of all BACKED_UP files and of all their ancestor directories."""
-        paths: Set[str] = set()
+        paths: set[str] = set()
         for file in self.all_files():
             if file.state != BackupState.BACKED_UP:
                 continue
@@ -159,19 +160,19 @@ class BackupTarget(Tree):
                 path = posixpath.dirname(path)
         return paths
 
-    def get_backed_up(self) -> List[FileNode]:
+    def get_backed_up(self) -> list[FileNode]:
         return list(filter(lambda node: node.state == BackupState.BACKED_UP, self.all_files()))
 
-    def get_moved(self) -> List[FileNode]:
+    def get_moved(self) -> list[FileNode]:
         return list(filter(lambda node: node.state == BackupState.MOVED, self.all_files()))
 
-    def get_archived(self) -> List[FileNode]:
+    def get_archived(self) -> list[FileNode]:
         return list(filter(lambda node: node.state == BackupState.ARCHIVED, self.all_files()))
 
-    def get_obsolete(self) -> List[FileNode]:
+    def get_obsolete(self) -> list[FileNode]:
         return list(filter(lambda node: node.state == BackupState.OBSOLETE, self.all_files()))
 
-    def get_ignored(self) -> List[FileNode]:
+    def get_ignored(self) -> list[FileNode]:
         return list(filter(lambda node: node.state == BackupState.IGNORE, self.all_files()))
 
     @staticmethod
@@ -192,7 +193,7 @@ class BackupTarget(Tree):
                         target_id = legacy_id
                     except OSError as error:
                         log.warning(f'could not write id file to target {json_dct["name"]} at {root}: {error}')
-        nodes: List[TreeNode] = []
+        nodes: list[TreeNode] = []
         for node in json_dct['_nodes'].values():
             nodes.append(TreeNode.from_json(node))
         return BackupTarget(
@@ -202,5 +203,5 @@ class BackupTarget(Tree):
 
     @staticmethod
     def _write_id_file(root: str, target_id: str):
-        with open(os.path.join(root, target_id_file), 'w') as f:
+        with open(os.path.join(root, target_id_file), 'w', encoding='utf-8') as f:
             f.write(target_id)

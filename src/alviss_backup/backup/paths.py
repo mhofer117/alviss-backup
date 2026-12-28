@@ -2,10 +2,10 @@ import logging
 import os
 import posixpath
 from pathlib import PurePosixPath
-from typing import List, Optional
 
-from alviss_backup.state import Tree, BackupTarget, DirNode
+from alviss_backup.state import BackupTarget, DirNode, Tree
 from alviss_backup.util import set_permissions
+
 from .permissions import make_parent_writable
 
 log = logging.getLogger("rich")
@@ -13,10 +13,10 @@ log = logging.getLogger("rich")
 
 def create_path_for_file(
     target: BackupTarget, file_path: str, source_tree: Tree, *,
-    target_archive_prefix: Optional[str] = None, source_archive_prefix: Optional[str] = None,
+    target_archive_prefix: str | None = None, source_archive_prefix: str | None = None,
     dry_run: bool = False
 ):
-    parents: List[str]
+    parents: list[str]
     if target_archive_prefix:
         # create archive path with permissions/ownership of source_tree root directory
         root: DirNode | None = source_tree.get_dir("")
@@ -48,7 +48,7 @@ def create_path_for_file(
 
 def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool = False):
     dst = target.absolute(path)
-    existing: Optional[DirNode] = target.get_dir(path)
+    existing: DirNode | None = target.get_dir(path)
     if not existing:
         if not dry_run:
             make_parent_writable(target, path)
@@ -74,11 +74,11 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
         target.dirs_pending_mtime.add(existing.path)
 
 
-def _extract_directories_from_path(from_path: str, is_dir: bool) -> List[str]:
+def _extract_directories_from_path(from_path: str, is_dir: bool) -> list[str]:
     if from_path == "":
         return []
     path = from_path
-    parents: List[str] = []
+    parents: list[str] = []
     if is_dir:
         parents.append(path)
     while path != "":

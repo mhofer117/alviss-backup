@@ -1,16 +1,16 @@
 import logging
 import posixpath
-from typing import List
 
 from alviss_backup.constants import copy_staging_prefix
 from alviss_backup.state import BackupTarget
 from alviss_backup.util import remove_directory, remove_file
+
 from .permissions import make_parent_writable
 
 log = logging.getLogger("rich")
 
 
-def remove_incomplete_copies(targets: List[BackupTarget], dry_run: bool = False):
+def remove_incomplete_copies(targets: list[BackupTarget], dry_run: bool = False):
     """Removes leftovers of copies which were killed before they could clean up themselves."""
     for target in targets:
         if not target.is_available():
@@ -24,7 +24,7 @@ def remove_incomplete_copies(targets: List[BackupTarget], dry_run: bool = False)
                     target.remove_node(file)
 
 
-def clean_old_files(targets: List[BackupTarget], dry_run: bool = False):
+def clean_old_files(targets: list[BackupTarget], dry_run: bool = False):
     for target in targets:
         if not target.is_available():
             continue
@@ -41,7 +41,7 @@ def clean_old_files(targets: List[BackupTarget], dry_run: bool = False):
                 target.remove_node(file)
 
 
-def clean_obsolete_dirs(targets: List[BackupTarget], dry_run: bool = False):
+def clean_obsolete_dirs(targets: list[BackupTarget], dry_run: bool = False):
     for target in targets:
         if not target.is_available():
             continue

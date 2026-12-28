@@ -3,10 +3,10 @@ import os
 import shutil
 
 import pytest
-
-from alviss_backup.util import FileLock
 from harness import ID
 from test_backup import needs_permissions
+
+from alviss_backup.util import FileLock
 
 
 @pytest.fixture

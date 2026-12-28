@@ -5,29 +5,37 @@ import posixpath
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from pydantic import AfterValidator
-from typing import Annotated, Callable, List, Optional
+from typing import Annotated
 
 import typer
+from pydantic import AfterValidator
 
-from alviss_backup.constants import archive_directory, copy_staging_prefix, move_staging_prefix, state_staging_suffix, \
-    target_state_file, target_id_file
-from alviss_backup.util import format_size, PathValidator
+from alviss_backup.constants import (
+    archive_directory,
+    copy_staging_prefix,
+    move_staging_prefix,
+    state_staging_suffix,
+    target_id_file,
+    target_state_file,
+)
+from alviss_backup.util import PathValidator, format_size
+
 from .target import BackupTarget
-from .tree import Tree, FileNode, BackupState
+from .tree import BackupState, FileNode, Tree
 
 log = logging.getLogger("rich")
 
 
 class State:
-    def __init__(self, tree: Tree, targets: List[BackupTarget], timestamp: Optional[str] = None):
+    def __init__(self, tree: Tree, targets: list[BackupTarget], timestamp: str | None = None):
         self.version: int = 1
-        self.timestamp: Optional[str] = timestamp
+        self.timestamp: str | None = timestamp
         self.tree: Tree = tree
-        self.targets: List[BackupTarget] = targets
-        self.magic_files: List[str] = []
+        self.targets: list[BackupTarget] = targets
+        self.magic_files: list[str] = []
 
     def check_available(self) -> bool:
         for magic_file in self.magic_files:
@@ -43,11 +51,11 @@ class State:
             log.error(f'source went offline: {self.tree.root}')
             sys.exit(1)
 
-    def refresh(self, excludes: Optional[List[str]]):
+    def refresh(self, excludes: list[str] | None):
         self.check_available()
-        self.timestamp = datetime.now(timezone.utc).astimezone().isoformat()
+        self.timestamp = datetime.now(UTC).astimezone().isoformat()
         log.info(f'loading file tree from source {self.tree.root}')
-        exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes or []))
+        exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes or []))
 
         def is_excluded_directory(path: str) -> bool:
             return any(pattern.search(path) or pattern.search(path + '/') for pattern in exclude_patterns)
@@ -108,13 +116,13 @@ class State:
                     size += sum(len(c) if c.isascii() else 12 * len(c) for c in children) + 4 * len(children)
         return size
 
-    def update_states(self, excludes: Optional[List[str]]):  # noqa: C901
+    def update_states(self, excludes: list[str] | None):  # ruff: ignore[C901]
         if not excludes:
             excludes = []
         excludes.append(f'^{re.escape(target_state_file)}$')
         excludes.append(f'^{re.escape(target_state_file + state_staging_suffix)}$')
         excludes.append(f'^{re.escape(target_id_file)}$')
-        exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes))
+        exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes))
         # ignored directories which could not be read are ignored on all sides, nothing below them counts as removed
         skipped: set = self.tree.skipped.union(*(target.skipped for target in self.targets))
 
@@ -166,11 +174,11 @@ class State:
                 if node.state != BackupState.OBSOLETE:
                     node.removed_at = None
         # detect MOVED files by comparing source NOT_BACKED_UP and target OBSOLETE
-        not_backed_up: List[FileNode] = list(filter(
+        not_backed_up: list[FileNode] = list(filter(
             lambda file: file.state == BackupState.NOT_BACKED_UP,
             self.tree.all_files()
         ))
-        obsolete: List[FileNode] = []
+        obsolete: list[FileNode] = []
         for target in self.targets:
             obsolete.extend(target.get_obsolete())
         obsolete_hashmap: dict = {}
@@ -180,7 +188,7 @@ class State:
         for node in not_backed_up:
             not_backed_up_hashmap.setdefault(node.size, []).append(node)
         for size, obsolete_nodes in obsolete_hashmap.items():
-            pendants: List[FileNode] = not_backed_up_hashmap.get(size, [])
+            pendants: list[FileNode] = not_backed_up_hashmap.get(size, [])
             for moved_node in obsolete_nodes:
                 # only pair unambiguous matches (mtimes may differ within tolerance)
                 candidates = [p for p in pendants if moved_node.size_mtime_equals(p)]
@@ -240,13 +248,13 @@ class State:
         return sum(f.size for f in self.tree.all_files())
 
     @staticmethod
-    def init(state_file_path: Path, source_root_path: Optional[Path] = None, create: bool = False):
+    def init(state_file_path: Path, source_root_path: Path | None = None, create: bool = False):
         state_file = f'{state_file_path.absolute()}'
         if os.path.isfile(state_file):
             log.info(f'loading state file {state_file}')
             state: State
             try:
-                with open(state_file) as f:
+                with open(state_file, encoding='utf-8') as f:
                     state = json.load(f, object_hook=State.from_json)
             except (json.JSONDecodeError, TypeError) as error:
                 raise ValueError(f'Invalid state file "{state_file}": {error}') from error

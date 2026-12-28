@@ -1,17 +1,18 @@
 import sys
-from enum import Enum
-from typing import Annotated, List, Optional, Tuple
+from enum import StrEnum
+from typing import Annotated
 
 import typer
 
 import alviss_backup.backup
 from alviss_backup.logging import log
-from alviss_backup.state import BackupTarget, BackupState, FileNode, save_state, init_state
-from ._app import app, common_arg_state_file, common_arg_root, common_arg_excludes
+from alviss_backup.state import BackupState, BackupTarget, FileNode, init_state, save_state
+
+from ._app import app, common_arg_excludes, common_arg_root, common_arg_state_file
 from ._locks import Locks
 
 
-class BundleSort(str, Enum):
+class BundleSort(StrEnum):
     sorted_by_age_asc = "sorted_by_age_asc"
     sorted_by_age_desc = "sorted_by_age_desc"
 
@@ -22,25 +23,25 @@ def backup(
     state_file: common_arg_state_file,
     root: common_arg_root = None,
     excludes: common_arg_excludes = None,
-    magic_files: Annotated[Optional[List[str]], typer.Option(
+    magic_files: Annotated[list[str] | None, typer.Option(
         "--magic-file",
         show_default=False,
         help='Magic files that must exist in source. The list is stored in the state and could omitted on subsequent runs.'
     )] = None,
     archive: Annotated[bool, typer.Option()] = False,
-    archive_excludes: Annotated[Optional[List[str]], typer.Option(
+    archive_excludes: Annotated[list[str] | None, typer.Option(
         "--archive-exclude",
         show_default=False,
         help='Regex exclusions from archiving. matches will be deleted instead of archived!'
     )] = None,
-    bundle_depth: Annotated[Optional[int], typer.Option(
+    bundle_depth: Annotated[int | None, typer.Option(
         "--bundle-depth",
         show_default=False,
         help='Bundle files at given depth on same target disk. '
              'Changed files inside a bundle may be stored on different disks anyway. '
              '[default: disabled]'
     )] = None,
-    bundle_sort: Annotated[Optional[BundleSort], typer.Option(
+    bundle_sort: Annotated[BundleSort | None, typer.Option(
         help='Only relevant in combination with --bundle-depth.'
     )] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
@@ -87,7 +88,7 @@ def backup(
         alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
         alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
-        bundles: List[alviss_backup.backup.BackupBundle]
+        bundles: list[alviss_backup.backup.BackupBundle]
         # create bundles
         if bundle_depth is None:
             not_backed_up = list(filter(lambda file: file.state == BackupState.NOT_BACKED_UP, state.tree.all_files()))
@@ -104,9 +105,9 @@ def backup(
                     bundles.reverse()
             else:
                 bundles = _bundles.all()
-        files_for_targets: List[Tuple[BackupTarget, List[FileNode]]] = \
+        files_for_targets: list[tuple[BackupTarget, list[FileNode]]] = \
             alviss_backup.backup.plan_bundles(state.targets, bundles)
-        failed: List[str] = alviss_backup.backup.backup(
+        failed: list[str] = alviss_backup.backup.backup(
             files_for_targets, state.tree, state.check_still_available, dry_run
         )
         alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)

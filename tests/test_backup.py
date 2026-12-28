@@ -3,7 +3,6 @@ import os
 import sys
 
 import pytest
-
 from harness import STATE, live
 
 needs_permissions = pytest.mark.skipif(
@@ -150,7 +149,7 @@ def test_change_of_a_file_which_is_still_open(sandbox):
     sandbox.init('disk')
     sandbox.backup()
 
-    with open(sandbox.source / 'file', 'a') as file:
+    with open(sandbox.source / 'file', 'a', encoding='utf-8') as file:
         file.write(' and more')
         file.flush()
         result = sandbox.run('backup', sandbox.state_file)  # see above

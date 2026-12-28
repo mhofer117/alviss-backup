@@ -1,14 +1,13 @@
 import logging
 import os
-from typing import List
 
-from alviss_backup.state import Tree, BackupTarget
+from alviss_backup.state import BackupTarget, Tree
 from alviss_backup.util import mtimes_equal
 
 log = logging.getLogger("rich")
 
 
-def sync_pending_directory_times(targets: List[BackupTarget], dry_run):
+def sync_pending_directory_times(targets: list[BackupTarget], dry_run):
     for target in targets:
         if not target.is_available():
             continue
@@ -29,7 +28,7 @@ def sync_pending_directory_times(targets: List[BackupTarget], dry_run):
         target.dirs_pending_mtime = set()
 
 
-def sync_directory_times_from_source(targets: List[BackupTarget], source_tree: Tree, dry_run):
+def sync_directory_times_from_source(targets: list[BackupTarget], source_tree: Tree, dry_run):
     for target in targets:
         if not target.is_available():
             continue

@@ -1,1 +1,1 @@
-from .config import stderr, stdout, log
+from .config import log, stderr, stdout

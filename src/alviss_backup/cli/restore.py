@@ -4,7 +4,7 @@ from typing import Annotated
 
 import typer
 
-from ._app import app, common_arg_state_file, common_arg_root
+from ._app import app, common_arg_root, common_arg_state_file
 
 
 @app.command()

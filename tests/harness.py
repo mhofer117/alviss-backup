@@ -8,7 +8,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Optional
 
 STATE = '.alviss-state-target.json'
 ID = '.alviss-target-id'
@@ -21,7 +21,7 @@ _FAILING_CLI = Path(__file__).with_name('failing_cli.py')
 class Entry:
     """What is stored on disk at a path."""
     kind: str  # file, dir, link or other
-    content: Optional[bytes]  # link target for links, None if not readable
+    content: bytes | None  # link target for links, None if not readable
     mode: int
     mtime: float
 
@@ -33,7 +33,7 @@ class Entry:
         return abs(self.mtime - other.mtime) < 1e-5 and (os.name != 'posix' or self.mode == other.mode)
 
 
-Snapshot = Dict[str, Entry]
+Snapshot = dict[str, Entry]
 
 
 def snapshot(root: Path) -> Snapshot:
@@ -93,7 +93,7 @@ class Sandbox:
         self.source.mkdir()
         (root / 'state').mkdir()
         self.state_file = root / 'state' / 'state.json'
-        self.targets: Dict[str, Path] = {}
+        self.targets: dict[str, Path] = {}
         self._parked = root / 'parked'
         self._parked.mkdir()
         self._saved = root / 'saved'
@@ -101,7 +101,7 @@ class Sandbox:
 
     # --- source
 
-    def write(self, path: str, content: str | bytes, mtime: Optional[float] = None) -> float:
+    def write(self, path: str, content: str | bytes, mtime: float | None = None) -> float:
         """Writes a source file. Each one gets another time, not a full second as on file systems with coarse times."""
         self._clock += 10
         mtime = 1_600_000_000.123456 + self._clock if mtime is None else mtime
@@ -160,10 +160,10 @@ class Sandbox:
     def on_target(self, name: str) -> Snapshot:
         return snapshot(self.targets[name])
 
-    def backed_up(self, name: str) -> List[str]:
+    def backed_up(self, name: str) -> list[str]:
         return sorted(live(self.on_target(name)))
 
-    def archived(self, name: str) -> Dict[str, bytes | None]:
+    def archived(self, name: str) -> dict[str, bytes | None]:
         """Content of the archive, by path below .alviss-archive."""
         return {
             path[len(ARCHIVE) + 1:]: entry.content
@@ -182,7 +182,7 @@ class Sandbox:
         )
         return Result(process.returncode, ' '.join((process.stdout + process.stderr).split()))
 
-    def writes(self, *args) -> List[str]:
+    def writes(self, *args) -> list[str]:
         """Runs a command and returns its write operations, in the order counted by failing_cli.py."""
         record = self.root / 'writes'
         result = self.run(*args, failing=('record', record))
@@ -237,7 +237,7 @@ class Sandbox:
     # --- safety checks
 
     def _check_backed_up(
-        self, source: Snapshot, targets: Dict[str, Snapshot], excludes: List[re.Pattern], is_complete: bool
+        self, source: Snapshot, targets: dict[str, Snapshot], excludes: list[re.Pattern], is_complete: bool
     ):
         """The state must not claim copies which do not exist, and a successful backup must have copied everything."""
         state = self.state()
@@ -270,7 +270,7 @@ class Sandbox:
             assert source[path].same_as(target.get(path)), \
                 f'directory {path} on {name}: {target.get(path)} instead of {source[path]}'
 
-    def _check_leftovers(self, targets: Dict[str, Snapshot]):
+    def _check_leftovers(self, targets: dict[str, Snapshot]):
         beside_state = {path.name for path in self.state_file.parent.iterdir()}
         assert beside_state <= {self.state_file.name, f'{self.state_file.name}.lock'}
         for name, entries in targets.items():
@@ -282,7 +282,7 @@ class Sandbox:
                          and not in_archive(path)]
             assert not temporary, f'temporary files left behind on {name}'
 
-    def _check_repeatable(self, after: Dict[str, Snapshot], args):
+    def _check_repeatable(self, after: dict[str, Snapshot], args):
         """Without changes in the source, another run has nothing to do."""
         result = self.run('backup', self.state_file, *args)
         assert result.code == 0, result.output

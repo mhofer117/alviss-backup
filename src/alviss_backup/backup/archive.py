@@ -4,19 +4,19 @@ import posixpath
 import re
 import shutil
 from datetime import date
-from typing import List, Optional
 
 from alviss_backup.constants import archive_directory
-from alviss_backup.state import BackupState, BackupTarget, TreeNode, DirNode
+from alviss_backup.state import BackupState, BackupTarget, DirNode, TreeNode
 from alviss_backup.util import remove_directory, remove_file
+
 from .paths import create_path_for_file
 from .permissions import make_parent_writable
 
 log = logging.getLogger("rich")
 
 
-def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]], dry_run: bool):
-    exclude_patterns: List[re.Pattern] = list(map(re.compile, excludes or []))
+def archive_old_files(targets: list[BackupTarget], excludes: list[str] | None, dry_run: bool):
+    exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes or []))
     for target in targets:
         if not target.is_available():
             continue
@@ -52,13 +52,13 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
                     target.move_file(file, posixpath.join(archive_path, file.path))
 
         archive_root = target.absolute(archive_directory)
-        archives: List[str]
+        archives: list[str]
         if os.path.isdir(archive_root):
             archives = [
                 a.name for a in
                 filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
             ]
-            dailies: List[str] = sorted(
+            dailies: list[str] = sorted(
                 filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d-\d\d', a), archives),
                 reverse=False
             )
@@ -75,7 +75,7 @@ def archive_old_files(targets: List[BackupTarget], excludes: Optional[List[str]]
                 a.name for a in
                 filter(lambda a: a.is_dir(follow_symlinks=False), os.scandir(archive_root))
             ]
-            monthlies: List[str] = sorted(
+            monthlies: list[str] = sorted(
                 filter(lambda a: re.fullmatch(r'\d\d\d\d-\d\d', a), archives),
                 reverse=False
             )

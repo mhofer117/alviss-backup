@@ -2,17 +2,17 @@ import logging
 import os
 import posixpath
 import stat
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Iterator, List
 
-from alviss_backup.state import Tree, BackupTarget
+from alviss_backup.state import BackupTarget, Tree
 from alviss_backup.util import set_permissions
 
 log = logging.getLogger("rich")
 
 
 @contextmanager
-def restore_directory_permissions(targets: List[BackupTarget]) -> Iterator[None]:
+def restore_directory_permissions(targets: list[BackupTarget]) -> Generator[None]:
     """Reverts the changes of make_parent_writable() when the block is left."""
     try:
         yield
@@ -41,7 +41,7 @@ def make_parent_writable(target: BackupTarget, path: str):
         set_permissions(directory, mode | stat.S_IRWXU, None, None)
 
 
-def sync_permissions(targets: List[BackupTarget], source_tree: Tree, dry_run: bool):
+def sync_permissions(targets: list[BackupTarget], source_tree: Tree, dry_run: bool):
     for target in targets:
         if not target.is_available():
             continue

@@ -2,7 +2,6 @@
 import os
 
 import pytest
-
 from harness import ARCHIVE, STATE, Snapshot, files, in_archive, is_unfinished, live, snapshot
 
 # the operations are distributed to this many tests, so that they can run in parallel

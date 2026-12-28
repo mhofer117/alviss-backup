@@ -1,17 +1,25 @@
 import logging
 import sys
-from typing import Callable, List, Tuple
+from collections.abc import Callable
 
 from rich.console import Group as ConsoleGroup
 from rich.live import Live
-from rich.progress import Progress, SpinnerColumn, MofNCompleteColumn, \
-    TextColumn, DownloadColumn, \
-    TaskProgressColumn, TransferSpeedColumn, TimeRemainingColumn, \
-    TimeElapsedColumn
+from rich.progress import (
+    DownloadColumn,
+    MofNCompleteColumn,
+    Progress,
+    SpinnerColumn,
+    TaskProgressColumn,
+    TextColumn,
+    TimeElapsedColumn,
+    TimeRemainingColumn,
+    TransferSpeedColumn,
+)
 from rich.table import Column
 
 import alviss_backup.logging
-from alviss_backup.state import Tree, BackupTarget, FileNode
+from alviss_backup.state import BackupTarget, FileNode, Tree
+
 from .copy_batch import CopyBatch
 from .paths import create_path_for_file
 from .permissions import make_parent_writable
@@ -20,11 +28,11 @@ log = logging.getLogger("rich")
 
 
 def backup(
-    files_for_targets: List[Tuple[BackupTarget, List[FileNode]]], source_tree: Tree, check_source: Callable[[], None],
+    files_for_targets: list[tuple[BackupTarget, list[FileNode]]], source_tree: Tree, check_source: Callable[[], None],
     dry_run: bool = False
-) -> List[str]:
+) -> list[str]:
     """Returns the files which could not be backed up. check_source has to abort if the source is offline."""
-    failed: List[str] = []
+    failed: list[str] = []
     task_progress = Progress(
         SpinnerColumn(),
         TextColumn("Processing targets"),

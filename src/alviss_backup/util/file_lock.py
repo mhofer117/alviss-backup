@@ -2,7 +2,6 @@ import errno
 import logging
 import os
 import sys
-from typing import Optional
 
 if sys.platform == 'win32':
     import msvcrt
@@ -20,7 +19,7 @@ class FileLock:
 
     def __init__(self, path: str):
         self.path = path
-        self._fd: Optional[int] = None
+        self._fd: int | None = None
 
     def acquire(self):
         """Raises BlockingIOError if the file is locked already."""

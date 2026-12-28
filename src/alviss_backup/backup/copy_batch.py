@@ -3,11 +3,11 @@ import os
 import stat
 import time
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from copy import copy
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional
 
 from alviss_backup.constants import copy_staging_prefix
 from alviss_backup.state import BackupState, BackupTarget, FileNode
@@ -35,15 +35,15 @@ class CopyBatch:
     """Copies files to a target under temporary names. They are only renamed once they are safely on disk,
     so that a file with its final name is always complete, even after a power loss."""
 
-    def __init__(self, target: BackupTarget, failed: List[str], check_source: Callable[[], None]):
+    def __init__(self, target: BackupTarget, failed: list[str], check_source: Callable[[], None]):
         """check_source has to abort if the source is offline, it is called if a source file is missing."""
         self.target = target
         self.check_source = check_source
         self.failed = failed
-        self.pending: List[PendingCopy] = []
+        self.pending: list[PendingCopy] = []
         self.started: float = 0
 
-    def add(self, src: str, file: FileNode, original: FileNode, progress: Optional[Callable[[int], None]] = None):
+    def add(self, src: str, file: FileNode, original: FileNode, progress: Callable[[int], None] | None = None):
         """Copies src to the target, it gets its final name with the next commit."""
         if self._is_vanished(src):
             log.warning(f'deleted since the scan, skipping: {src}')
@@ -127,7 +127,7 @@ class CopyBatch:
         self.failed.append(f'{file.path} ({self.target.name})')
 
     @staticmethod
-    def _copy(src: str, dst: str, file: FileNode, progress: Optional[Callable[[int], None]]):
+    def _copy(src: str, dst: str, file: FileNode, progress: Callable[[int], None] | None):
         """Copies a file or symlink including its modification time. Nothing is left behind if this fails."""
         try:
             if os.path.islink(src):
@@ -160,7 +160,7 @@ class CopyBatch:
         return os.open(path, flags, 0o600)
 
     @staticmethod
-    def _sync(paths: List[str]) -> Dict[str, OSError]:
+    def _sync(paths: list[str]) -> dict[str, OSError]:
         """Writes the files to disk, returns the errors of the ones for which this failed."""
         if not paths:
             return {}
@@ -172,7 +172,7 @@ class CopyBatch:
         return errors
 
     @staticmethod
-    def _fsync(path: str) -> Optional[OSError]:
+    def _fsync(path: str) -> OSError | None:
         try:
             with open(path, 'r+b') as f:  # windows requires write access
                 os.fsync(f.fileno())
