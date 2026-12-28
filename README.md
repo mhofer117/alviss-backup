@@ -59,7 +59,8 @@ each run that the source is untouched, that all copies are correct and that anot
 * [x] prevent out of space with many small files due to disk block size
 * [x] detect moves if possible, verify before moving
 * [x] ls targets
-* [ ] tests
+* [x] tests
+* [ ] liniting
 * [ ] search/list targets
 * [ ] restore, partial restore
     * [ ] allow providing a list of files to restore from a textfile (use-case mergerfs, would need a seperate script during backups to create the list for individual disks - not part of alviss but may provide a hint and example in the readme)
