@@ -53,6 +53,6 @@ class Locks:
         try:
             lock.acquire()
         except BlockingIOError as error:
-            log.error(f"{description} is in use by another alviss-backup process")
+            log.error(f"{description} is in use by another alviss process")
             raise typer.Exit(1) from error
         self._locks[path] = lock

@@ -1,4 +1,4 @@
-"""Runs alviss-backup, but fails right before one of its write operations. Without changes to the actual code.
+"""Runs alviss, but fails right before one of its write operations. Without changes to the actual code.
 
 usage: failing_cli.py ACTION WHERE ROOT ARGUMENTS...
 

@@ -21,7 +21,7 @@ common_arg_excludes = Annotated[
     ),
 ]
 
-APP_NAME = "alviss-backup"
+APP_NAME = "alviss"
 app = typer.Typer(name=APP_NAME, no_args_is_help=True)
 
 

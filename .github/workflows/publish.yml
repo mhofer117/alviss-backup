@@ -1,0 +1,53 @@
+name: publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: '3.15'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # nothing from other runs should get into a release
+      - name: check that the tag is the version of the package
+        run: test "${TAG#v}" = "$(uv version --short)"
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+      - run: uv build --no-sources
+      - name: try the built packages
+        run: |
+          uv run --isolated --no-project --with dist/*.whl alviss --help
+          uv run --isolated --no-project --with dist/*.tar.gz alviss --help
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          overwrite: true # if the run is repeated
+
+  # pypi trusts this workflow and environment, see https://docs.pypi.org/trusted-publishers/
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/alviss-backup/
+    permissions:
+      id-token: write # to log in to pypi without a password
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

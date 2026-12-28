@@ -2,12 +2,19 @@
 
 Backup one big directory to multiple disks that can be unmounted when full.
 
+## installation
+requires Python 3.11 or newer, with [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/)
+````
+uv tool install alviss-backup
+pipx install alviss-backup
+````
+
 ## usage
 ````
-uv run alviss-backup init STATE_FILE --root SOURCE_DIR    # assistant to add, modify and remove targets
-uv run alviss-backup backup STATE_FILE [--archive]
+alviss init STATE_FILE --root SOURCE_DIR    # assistant to add, modify and remove targets
+alviss backup STATE_FILE [--archive]
 ````
-See `uv run alviss-backup --help` and `uv run alviss-backup COMMAND --help` for all commands and options.
+See `alviss --help` and `alviss COMMAND --help` for all commands and options.
 
 * target directories are managed by alviss: files which are not in the source are deleted,
   or moved to `.alviss-archive` with `--archive`
@@ -38,6 +45,7 @@ See `uv run alviss-backup --help` and `uv run alviss-backup COMMAND --help` for 
 requires [uv](https://docs.astral.sh/uv/)
 ````
 uv sync
+uv run alviss --help                  # runs the command line from the sources
 uv run pytest -n auto                 # all tests
 uv run pytest -n auto -m 'not slow'   # without the ones that kill or interrupt a backup at each single step
 uv run ruff check --fix               # linting
@@ -52,7 +60,10 @@ uv run coverage report                # or "coverage html"
 The tests in `tests/` run the real command line on temporary directories. `Sandbox.backup()` in `tests/harness.py` checks after
 each run that the source is untouched, that all copies are correct and that another run has nothing to do.
 
-# Planned features
+To release a version, set it with `uv version`, merge that to `main` and create a GitHub release with the version as its tag.
+`.github/workflows/publish.yml` then publishes it to [PyPI](https://pypi.org/project/alviss-backup/).
+
+# Roadmap
 * [x] show copy progress
 * [x] allow specifying state file (to allow source to be mounted ro)
 * [x] mark files in offline targets as to_be_archived with timestamp?
@@ -69,6 +80,7 @@ each run that the source is untouched, that all copies are correct and that anot
 * [x] ls targets
 * [x] tests
 * [x] linting, coverage, code scanning and quality
+* [x] publish (pipeline) to pypi
 * [ ] dependabot
 * [ ] search/list targets
 * [ ] restore, partial restore
@@ -76,5 +88,3 @@ each run that the source is untouched, that all copies are correct and that anot
 * [ ] archive pruning
 * [ ] robust duplicate detection using hashes in addition to size and mtime?
 * [ ] try to keep directories on one target (independent of depth)
-* [ ] package and deploy to pip / docker registry
-* [ ] publish (pipeline)
