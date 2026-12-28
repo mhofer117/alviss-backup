@@ -64,7 +64,8 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: list
     for other_target in other_targets:
         if name == other_target.name:
             print(f'Name is already used for target at: "{other_target.root}"', file=sys.stderr)
-            return configure_target(target, backup_root, other_targets)
+            configure_target(target, backup_root, other_targets)
+            return
     target.name = name
     path: str = str(
         typer.prompt(
@@ -82,11 +83,13 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: list
     )
     if paths_overlap(backup_root, path):
         print(f'Source and target path overlap: "{backup_root}" and "{path}"', file=sys.stderr)
-        return configure_target(target, backup_root, other_targets)
+        configure_target(target, backup_root, other_targets)
+        return
     for other_target in other_targets:
         if paths_overlap(other_target.root, path):
             print(f'Existing target path overlap: "{other_target.root}" and "{path}"', file=sys.stderr)
-            return configure_target(target, backup_root, other_targets)
+            configure_target(target, backup_root, other_targets)
+            return
     is_new_path = path != target.root
     existing_id = BackupTarget.read_id(path)
     if is_new_path and existing_id:
@@ -97,7 +100,8 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: list
                     f"Modify that target if its path has changed",
                     file=sys.stderr,
                 )
-                return configure_target(target, backup_root, other_targets)
+                configure_target(target, backup_root, other_targets)
+                return
     print(f"Calculating total size of {path}")
     _total, _used, free = disk_usage(path)
     existing_files = Tree(path, [])
@@ -108,7 +112,8 @@ def configure_target(target: BackupTarget, backup_root: str, other_targets: list
         target.root = path  # the same disk at another path
     elif is_new_path:
         if not confirm_existing_content(existing_files):
-            return configure_target(target, backup_root, other_targets)
+            configure_target(target, backup_root, other_targets)
+            return
         if target.root:
             print(f'Files on the previous disk at "{target.root}" do not count as backed up anymore', file=sys.stderr)
         target.replace_disk(path)

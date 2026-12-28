@@ -95,5 +95,5 @@ extend-select = [ # in addition to the default rules of ruff, which already incl
 max-complexity = 16
 
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401", "F403"] # imported for others
+"__init__.py" = ["F401"] # imported for others
 "tests/*" = ["S101", "S603"] # assert and subprocess

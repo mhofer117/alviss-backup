@@ -1,6 +1,6 @@
 from ._app import APP_NAME, app
-from .backup import *
-from .init import *
-from .ls import *
-from .refresh import *
-from .status import *
+from .backup import backup
+from .init import init
+from .ls import ls
+from .refresh import refresh
+from .status import status
