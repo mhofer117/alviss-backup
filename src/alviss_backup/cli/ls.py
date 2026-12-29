@@ -23,7 +23,7 @@ if sys.platform != "win32":
 log = alviss_backup.logging.log
 
 
-def match(query: str, target: BackupTarget, root: DirNode | None = None) -> list[TreeNode]:
+def _match(query: str, target: BackupTarget, root: DirNode | None = None) -> list[TreeNode]:
     query_parts = query.rstrip("/").split("/")
     start_node: DirNode | None = root or target.get_dir("")
     if not start_node:
@@ -38,13 +38,13 @@ def match(query: str, target: BackupTarget, root: DirNode | None = None) -> list
                 if not query_parts:
                     result.append(node)
                 elif isinstance(node, DirNode):
-                    result += match("/".join(query_parts), target, node)
+                    result += _match("/".join(query_parts), target, node)
     return result
 
 
-def ls_target(target: BackupTarget, query: str) -> dict:
+def _ls_target(target: BackupTarget, query: str) -> dict:
     matches: dict = {}
-    for node in match(query, target):
+    for node in _match(query, target):
         if node and isinstance(node, DirNode):
             matches[node] = target.children(node)
         else:
@@ -126,7 +126,7 @@ def ls(
     query = query.strip("'").replace("\\", "/").lstrip("/")
     log.debug(f"Searching for {query}")
     for target in state.targets:
-        matches = ls_target(target, query)
+        matches = _ls_target(target, query)
         if include_archived:
-            matches.update(ls_target(target, archive_directory + "/*/" + query))
+            matches.update(_ls_target(target, archive_directory + "/*/" + query))
         print_matches(matches, target.name)

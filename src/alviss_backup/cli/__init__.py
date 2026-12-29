@@ -3,4 +3,5 @@ from .backup import backup
 from .init import init
 from .ls import ls
 from .refresh import refresh
+from .restore import restore
 from .status import status
