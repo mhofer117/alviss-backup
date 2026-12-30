@@ -62,14 +62,15 @@ def restore(
             "--at-date",
             show_default=False,
             help="Restore the files as they were at this local time, including deleted ones. A date is the start of that "
-                 "day. Requires old versions to be archived. [default: the latest backup]",
+            "day. Requires old versions to be archived. [default: the latest backup]",
         ),
     ] = None,
     overwrite: Annotated[
-        bool, typer.Option(
+        bool,
+        typer.Option(
             "--overwrite",
-            help="Replace existing files which differ from the backup."
-                 "Does not apply to files that already exist and are newer."
+            help="Replace existing files which differ from the backup. "
+            "Does not apply to files that already exist and are newer.",
         ),
     ] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,

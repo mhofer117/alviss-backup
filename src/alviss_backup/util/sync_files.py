@@ -7,7 +7,7 @@ from .flush_drive_cache import flush_drive_cache
 sync_threads = 64
 
 
-def sync_files(paths: list[str]) -> dict[str, OSError | None]:
+def sync_files(paths: list[str]) -> dict[str, OSError]:
     """Writes the files to disk, returns the errors of the ones for which this failed."""
     if not paths:
         return {}
