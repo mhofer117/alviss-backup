@@ -139,7 +139,7 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [ ] try to keep directories on one target (independent of depth)
 * [ ] minimal agent instructions
 * [ ] check/change:
-    * [ ] own_files is at multiple places, maybe it can be combined into one class
+    * [x] own_files is at multiple places, maybe it can be combined into one class
     * [ ] OBSOLETE on offline targets should not loose their removed_at or moved_to values
     * [ ] can copybatch and restorebatch be merged into one class?
     * [ ] do not lock invididual targets during restore (they may be readonly?), instead - lock the destination directory somehow

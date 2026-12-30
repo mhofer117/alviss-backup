@@ -6,7 +6,7 @@ from typing import Annotated
 import typer
 from pydantic import AfterValidator, Field
 
-from alviss_backup.constants import archive_directory, state_staging_suffix, target_id_file, target_state_file
+from alviss_backup.constants import archive_directory, target_own_files
 from alviss_backup.logging import log
 from alviss_backup.state import BackupState, BackupTarget, State, Tree, init_state, save_state
 from alviss_backup.util import PathValidator, format_size, paths_overlap
@@ -157,11 +157,10 @@ def confirm_existing_content(existing_files: Tree) -> bool:
 
 def warn_about_existing_files(existing_files: Tree) -> bool:
     """Returns whether there are any."""
-    own_files = (target_state_file, target_state_file + state_staging_suffix, target_id_file)
     files = [
         file
         for file in existing_files.all_files()
-        if file.path not in own_files and not BackupTarget.is_archive_path(file.path)
+        if file.path not in target_own_files and not BackupTarget.is_archive_path(file.path)
     ]
     if not files:
         return False

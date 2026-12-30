@@ -6,15 +6,11 @@ from alviss_backup.constants import (
     archive_directory,
     copy_staging_prefix,
     move_staging_prefix,
-    state_staging_suffix,
-    target_id_file,
-    target_state_file,
+    target_own_files,
 )
 from alviss_backup.state import BackupState, BackupTarget, FileNode, State
 
 from .selection import RestoreSelection
-
-_own_files = (target_state_file, target_state_file + state_staging_suffix, target_id_file)
 
 
 @dataclass(frozen=True)
@@ -83,7 +79,7 @@ def _get_version(target: BackupTarget, node: FileNode) -> Version | None:
         # still at its old path on the target
         return Version(target, node, node.moved_to, "", None) if node.moved_to else None
     if (
-        node.path in _own_files
+        node.path in target_own_files
         or node.path.startswith(move_staging_prefix)
         or posixpath.basename(node.path).startswith(copy_staging_prefix)
     ):

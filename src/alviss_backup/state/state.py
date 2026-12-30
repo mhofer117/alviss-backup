@@ -17,9 +17,7 @@ from alviss_backup.constants import (
     archive_directory,
     copy_staging_prefix,
     move_staging_prefix,
-    state_staging_suffix,
-    target_id_file,
-    target_state_file,
+    target_own_files,
 )
 from alviss_backup.util import PathValidator, format_size
 
@@ -136,19 +134,15 @@ class State:
         return size
 
     def update_states(self, excludes: list[str] | None):  # ruff: ignore[C901]
-        if not excludes:
-            excludes = []
-        excludes.append(f"^{re.escape(target_state_file)}$")
-        excludes.append(f"^{re.escape(target_state_file + state_staging_suffix)}$")
-        excludes.append(f"^{re.escape(target_id_file)}$")
-        exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes))
+        exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes or []))
         # ignored directories which could not be read are ignored on all sides, nothing below them counts as removed
         skipped: set = self.tree.skipped.union(*(target.skipped for target in self.targets))
 
         def is_ignored(path: str) -> bool:
             # incomplete copies are neither backed up nor considered as backup, the next backup run removes them
             return (
-                posixpath.basename(path).startswith(copy_staging_prefix)
+                path in target_own_files
+                or posixpath.basename(path).startswith(copy_staging_prefix)
                 or any(pattern.search(path) for pattern in exclude_patterns)
                 or any(path == directory or path.startswith(directory + "/") for directory in skipped)
             )
