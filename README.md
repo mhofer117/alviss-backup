@@ -165,8 +165,8 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [x] ls support ** for any depth search, also for restore
 * [x] ls support for at-date files
 * [x] archive pruning
-* [ ] robust duplicate detection using hashes in addition to size and mtime?
-* [ ] minimal agent instructions
+* [ ] ~~robust duplicate detection using hashes in addition to size and mtime?~~
+* [x] minimal agent instructions
 * [ ] example script for mergerfs use-case
 * [ ] readme cleanup and improvements
 * [ ] re-enable "macos-latest" as pipeline os when the runners are working again
