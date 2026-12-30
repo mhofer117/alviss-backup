@@ -2,19 +2,15 @@ import errno
 import logging
 import os
 import posixpath
-import re
 import stat
 from dataclasses import dataclass
 
-from alviss_backup.constants import copy_staging_prefix
 from alviss_backup.state import Tree
-from alviss_backup.util import remove_file, set_permissions
+from alviss_backup.util import CopyBatch, create_directory, make_writable, remove_file, set_permissions
 
 from .plan import Version
 
 log = logging.getLogger("rich")
-
-_incomplete_copy = re.compile(re.escape(copy_staging_prefix) + r"[0-9a-f]{8}")
 
 
 @dataclass
@@ -79,25 +75,24 @@ class Directories:
         if not original:
             os.mkdir(disk_path)
             return
-        os.mkdir(disk_path, 0o700)
+        create_directory(disk_path, original.mode | stat.S_IRWXU, original.uid, original.gid)
         self._pending[path] = _Pending(original.mtime, original.mode, original.uid, original.gid)
-        set_permissions(disk_path, original.mode | stat.S_IRWXU, original.uid, original.gid)
 
     def _make_writable(self, path: str):
         if path == "" or path in self._pending:
             return  # the root is not managed
         disk_path = self.destination.absolute(path)
-        info = os.stat(disk_path)
-        mode = stat.S_IMODE(info.st_mode)
-        self._pending[path] = _Pending(info.st_mtime)
-        if mode & stat.S_IRWXU != stat.S_IRWXU:
-            self._pending[path].mode = mode
-            set_permissions(disk_path, mode | stat.S_IRWXU, None, None)
+        pending = self._pending[path] = _Pending(os.stat(disk_path).st_mtime)
+
+        def remember(mode: int):
+            pending.mode = mode
+
+        make_writable(disk_path, remember)
 
     def _remove_incomplete_copies(self, path: str):
         """Leftovers of a restore which was killed."""
         with os.scandir(self.destination.absolute(path)) as scan:
-            leftovers = [entry.path for entry in scan if _incomplete_copy.fullmatch(entry.name)]
+            leftovers = [entry.path for entry in scan if CopyBatch.is_incomplete_copy(entry.name)]
         for leftover in leftovers:
             log.info(f'removing incomplete copy "{leftover}"')
             remove_file(leftover)

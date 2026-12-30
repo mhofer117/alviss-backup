@@ -147,9 +147,9 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [ ] check/change:
     * [x] own_files is at multiple places, maybe it can be combined into one class
     * [x] OBSOLETE on offline targets should not loose their removed_at or moved_to values
-    * [ ] can copybatch and restorebatch be merged into one class?
+    * [x] can copybatch and restorebatch be merged into one class? they have a common base class now
     * [x] ~~do not lock individual targets during restore~~ lock the destination directory as well
     * [x] restore should not accept path and files-from at the same time
     * [x] ~~maybe `unmatched` in plan should be split by files and patterns?~~ it only contains one of them now
     * [x] if no date is given in restore, we could just ignore archived files in plan.py:_find_versions?
-    * [ ] directories.py contains some duplicate code that also exists in backup, maybe the logic can be combined? same for copybatch and restorebatch
+    * [x] directories.py contains some duplicate code that also exists in backup, maybe the logic can be combined? same for copybatch and restorebatch

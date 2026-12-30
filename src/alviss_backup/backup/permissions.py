@@ -1,12 +1,10 @@
 import logging
-import os
 import posixpath
-import stat
 from collections.abc import Generator
 from contextlib import contextmanager
 
 from alviss_backup.state import BackupTarget, Tree
-from alviss_backup.util import set_permissions
+from alviss_backup.util import make_writable, set_permissions
 
 log = logging.getLogger("rich")
 
@@ -33,12 +31,11 @@ def make_parent_writable(target: BackupTarget, path: str):
     parent = posixpath.dirname(path)
     if parent == "":
         return  # the permissions of the target root are not managed
-    directory = target.absolute(parent)
-    # read from disk, the tree does not reflect permissions which were changed during this run
-    mode = stat.S_IMODE(os.stat(directory).st_mode)
-    if mode & stat.S_IRWXU != stat.S_IRWXU:
+
+    def remember(mode: int):
         target.dirs_pending_mode[parent] = mode
-        set_permissions(directory, mode | stat.S_IRWXU, None, None)
+
+    make_writable(target.absolute(parent), remember)
 
 
 def sync_permissions(targets: list[BackupTarget], source_tree: Tree, dry_run: bool):

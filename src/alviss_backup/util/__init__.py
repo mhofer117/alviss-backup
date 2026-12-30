@@ -1,4 +1,6 @@
+from .copy_batch import CopyBatch
 from .copy_file import copy_file
+from .directories import create_directory, make_writable
 from .disk_block_size import disk_block_size
 from .file_lock import DirectoryLock, FileLock
 from .flush_drive_cache import flush_drive_cache

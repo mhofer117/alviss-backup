@@ -9,7 +9,7 @@ from rich.progress import MofNCompleteColumn, Progress, SpinnerColumn, TextColum
 from alviss_backup.logging import create_copy_progress, stdout
 from alviss_backup.state import BackupTarget, FileNode, Tree
 
-from .copy_batch import CopyBatch
+from .backup_batch import BackupBatch
 from .paths import create_path_for_file
 from .permissions import make_parent_writable
 
@@ -45,7 +45,7 @@ def backup(
                 count=len(files),
                 count_len=len(str(len(files))),
             )
-            batch = CopyBatch(target, failed, check_source)
+            batch = BackupBatch(target, failed, check_source)
 
             def progress(chunk: int, task=files_task):
                 target_progress.update(task, advance=chunk)

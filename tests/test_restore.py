@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from datetime import date, datetime, timedelta
@@ -73,6 +74,20 @@ def test_restore_everything(sandbox):
     assert_same(snapshot(sandbox.source), source)
     assert "16 files already existed" in restore(sandbox).output
     sandbox.backup()  # nothing counts as changed
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="other systems do not inherit access rights")
+def test_directories_inherit_access_rights(sandbox):
+    sandbox.write("dir/file", "content")
+    sandbox.init("disk")
+    sandbox.backup()
+    destination = new_destination(sandbox)
+    restore(sandbox, "--root", destination)
+    icacls = shutil.which("icacls")
+    assert icacls
+    for path in (sandbox.targets["disk"] / "dir", destination / "dir"):
+        rights = subprocess.run([icacls, path], capture_output=True, check=True).stdout
+        assert b"(I)" in rights, rights
 
 
 @needs_symlinks
