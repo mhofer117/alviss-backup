@@ -134,7 +134,6 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [ ] robust duplicate detection using hashes in addition to size and mtime?
 * [ ] try to keep directories on one target (independent of depth)
 * [ ] minimal agent instructions
-* [ ] re-enable macos builds in CI when github runners are available again
 * [ ] check/change:
     * [ ] OBSOLETE on offline targets should not loose their removed_at or moved_to values
     * [ ] can copybatch and restorebatch be merged into one class?
