@@ -69,8 +69,7 @@ def restore(
         bool,
         typer.Option(
             "--overwrite",
-            help="Replace existing files which differ from the backup. "
-            "Does not apply to files that already exist and are newer.",
+            help="Replace existing files which differ from the backup, even if they are newer.",
         ),
     ] = False,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
@@ -92,10 +91,10 @@ def restore(
         ctx.with_resource(Locks()).add_targets(state.targets)
     plan = alviss_backup.restore.create_plan(state, selection, at_date)
     log.info(f"restoring to {destination.root}, as of {at_date or state.timestamp}")
-    result = alviss_backup.restore.restore(
-        plan, state.targets, state.tree, destination, overwrite=overwrite, dry_run=dry_run
-    )
-    _report(plan, result, at_date, dry_run)
+    result = alviss_backup.restore.restore(plan, state.targets, destination, overwrite=overwrite, dry_run=dry_run)
+    _report(plan, result, at_date, dry_run, state.is_complete)
+    if not at_date and not state.is_complete:
+        _warn_incomplete(state)
     if not result.is_complete() or plan.unmatched:
         # not everything could be restored
         raise typer.Exit(1)
@@ -124,37 +123,48 @@ def _open_destination(state: State, root: Path | None) -> Tree:
     return destination
 
 
+def _warn_incomplete(state: State):
+    message = (
+        "The latest backup is incomplete. Files may be missing, or skipped although they were not deleted, "
+        "if their latest version was not backed up."
+    )
+    if state.last_complete_backup:
+        # --at-date expects local time without fractions
+        at_date = datetime.fromisoformat(state.last_complete_backup).astimezone().strftime("%Y-%m-%dT%H:%M:%S")
+        message += (
+            f' To add their old versions, run the same command again with "--at-date {at_date}", but without "--overwrite"'
+        )
+    else:
+        message += ' There is no record of a complete backup, use "--at-date" with an earlier time to add old versions'
+    log.warning(message)
+
+
 def _report(
     plan: alviss_backup.restore.RestorePlan,
     result: alviss_backup.restore.RestoreResult,
     at_date: datetime | None,
     dry_run: bool,
+    is_complete: bool,
 ):
     size = sum(file.metadata.size for file in result.restored)
     log.info(f"{len(result.restored)} files {'would be ' if dry_run else ''}restored, size: {format_size(size)}")
     if result.unchanged:
         log.info(f"{result.unchanged} files already existed")
     if plan.skipped:
-        reason = (
-            "did not exist at that time, or their version is not archived"
-            if at_date
-            else 'were deleted from the source, use "--at-date" to restore them'
-        )
+        if at_date:
+            reason = "did not exist at that time, or their version is not archived"
+        elif is_complete:
+            reason = 'were deleted from the source, use "--at-date" to restore them'
+        else:
+            reason = 'were deleted from the source or changed without a new backup, use "--at-date" to restore them'
         log.info(f"{len(plan.skipped)} files skipped, they {reason}")
         for path in plan.skipped:
             log.debug(f"skipped {path}")
-    if result.outdated:
-        log.warning(
-            f"{len(result.outdated)} files were restored in an old version, the latest one is not backed up:\n"
-            + "\n".join(result.outdated)
-        )
     if result.conflicts:
         log.error(
-            f"{len(result.conflicts)} files not restored, because they exist with another content. "
-            f'Use "--overwrite" to replace them, unless only an old version is backed up:\n' + "\n".join(result.conflicts)
+            f"{len(result.conflicts)} files not restored, because they exist with different content. "
+            f'Use "--overwrite" to replace them:\n' + "\n".join(result.conflicts)
         )
-    if result.not_backed_up:
-        log.error(f"{len(result.not_backed_up)} files were never backed up:\n" + "\n".join(result.not_backed_up))
     if result.failed:
         log.error(f"{len(result.failed)} files could not be restored:\n" + "\n".join(result.failed))
     if plan.unmatched:

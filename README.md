@@ -39,9 +39,13 @@ alviss restore STATE_FILE --at-date 2026-12-24        # including files which we
 ````
 * files are restored from all online targets. If some are on other targets, mount those and run the same command again,
   files which are already restored are skipped
-* existing files are never replaced without `--overwrite`. Files which are not in the backup are left alone
+* existing files are never replaced without `--overwrite`, which also replaces newer ones. Files which are not in the
+  backup are left alone. To compare them first, restore to another directory with `--root`
 * the targets and the state file are not changed, so targets can be mounted read-only
-* `restore` exits with 1 if not everything could be restored in its latest version
+* `restore` exits with 1 if not everything which is backed up could be restored. If the latest backup was incomplete, it
+  prints a warning, but may still exit with 0: it does not know which files are missing in the backup
+* times, permissions and owners are restored as they are stored on the target. Some file systems like exFAT only support
+  coarse times and no permissions
 * do not run `backup` or `refresh` before restoring lost files. They would count as deleted, and `backup` without
   `--archive` also deletes them on the targets. As long as they are still there, `--at-date` with an earlier time finds them
 * if the state file is lost, use `.alviss-state-target.json` of the target which was online in the most recent backup.
@@ -113,7 +117,7 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [x] mark files in offline targets as to_be_archived with timestamp?
 * [x] archive directory permissions
 * [x] archive check when overriding previously archived files, replace nodes / do not create duplicate node entries!
-* [ ] ~~do not store source tree in state?~~ required for restore
+* [x] do not store source tree in state
 * [x] truncate file copy progress
 * [x] prevent duplicate runs.
 * [x] add -v (--verbose) and -q (--quiet) options to configure log levels (DEBUG,WARN) set INFO by default
@@ -135,10 +139,10 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [ ] try to keep directories on one target (independent of depth)
 * [ ] minimal agent instructions
 * [ ] check/change:
+    * [ ] own_files is at multiple places, maybe it can be combined into one class
     * [ ] OBSOLETE on offline targets should not loose their removed_at or moved_to values
     * [ ] can copybatch and restorebatch be merged into one class?
-    * [ ] do not lock invididual targets during restore, instead - lock the destination directory somehow
-    * [ ] do not store source tree in state? that would get rid of a lot of complexity in the restore process, like newer/outdated/not_backed_up checks etc. and clearer --override flag
+    * [ ] do not lock invididual targets during restore (they may be readonly?), instead - lock the destination directory somehow
     * [ ] restore should not accept path and from-date at the same time
     * [ ] maybe `unmatched` in plan should be split by files and patterns?
     * [ ] if no date is given in restore, we could just ignore archived files in plan.py:_find_versions?

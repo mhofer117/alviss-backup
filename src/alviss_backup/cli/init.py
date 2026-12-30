@@ -8,7 +8,7 @@ from pydantic import AfterValidator, Field
 
 from alviss_backup.constants import archive_directory, state_staging_suffix, target_id_file, target_state_file
 from alviss_backup.logging import log
-from alviss_backup.state import BackupTarget, State, Tree, init_state, save_state
+from alviss_backup.state import BackupState, BackupTarget, State, Tree, init_state, save_state
 from alviss_backup.util import PathValidator, format_size, paths_overlap
 
 from ._app import app, common_arg_root, common_arg_state_file
@@ -36,7 +36,10 @@ def remove_target(state: State, state_file: Path, locks: Locks):
         "Select target to remove", "", show_choices=True, type=Annotated[int, Field(ge=0, le=target_count)]
     )
     if selected != 0:
-        state.targets.pop(int(selected) - 1)
+        index = int(selected) - 1
+        if any(f.state in (BackupState.BACKED_UP, BackupState.MOVED) for f in state.targets[index].all_files()):
+            state.forget_complete_backup()  # its files are not backed up anymore
+        state.targets.pop(index)
         save_state(state, state_file)
     root_action(state, state_file, locks)
 
@@ -50,11 +53,13 @@ def modify_target(state: State, state_file: Path, locks: Locks):
     )
     target = state.targets[selected - 1]
     other_targets: list[BackupTarget] = list(filter(lambda t: t.name != target.name, state.targets))
-    old_root = target.root
+    old_root, old_id = target.root, target.id
     configure_target(target, state.tree.root, other_targets)
     if target.root != old_root:
         locks.add_target(target)
         target.touch_state_file()  # write state and id file to the new location
+    if target.id != old_id:
+        state.forget_complete_backup()  # the files on the previous disk do not count as backed up anymore
     save_state(state, state_file)
     root_action(state, state_file, locks)
 

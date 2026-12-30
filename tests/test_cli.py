@@ -73,7 +73,40 @@ def test_refresh_only_updates_the_state(sandbox):
     assert result.code == 0, result.output
     assert "Total backed up: 1/2" in result.output
     assert sandbox.backed_up("disk") == ["old"]
-    assert "Total backed up: 1/2" in sandbox.run("status", sandbox.state_file).output
+
+
+def test_time_of_the_last_complete_backup(sandbox):
+    def last_complete():
+        completed = sandbox.state()["last_complete_backup"]
+        assert f"Last complete backup: {completed or 'unknown'}" in sandbox.run("status", sandbox.state_file).output
+        return completed
+
+    sandbox.write("file", "content")
+    sandbox.init("disk1", "disk2")
+    assert sandbox.state()["last_complete_backup"] is None
+    sandbox.backup()
+    first = last_complete()
+    assert first
+    assert sandbox.run("refresh", sandbox.state_file).code == 0
+    second = last_complete()
+    assert second != first  # still complete
+    sandbox.write("new", "new")
+    assert sandbox.run("refresh", sandbox.state_file).code == 0
+    assert last_complete() == second
+    assert not sandbox.state()["is_complete"]
+    sandbox.backup()
+    third = last_complete()
+    assert third != second
+    sandbox.assistant("3", "2", "4")  # removes disk2, which is empty
+    assert last_complete() == third
+    sandbox.unmount("disk1")
+    sandbox.rename("file", "renamed")
+    sandbox.rename("new", "renamed2")
+    assert sandbox.run("refresh", sandbox.state_file).code == 0
+    assert last_complete() != third  # moved files are still backed up
+    sandbox.assistant("3", "1", "4")  # removes disk1 with its copies
+    assert last_complete() is None
+    assert not sandbox.state()["is_complete"]
 
 
 def test_status_of_offline_targets(sandbox):

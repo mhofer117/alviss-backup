@@ -124,11 +124,13 @@ def backup(
         failed: list[str] = alviss_backup.backup.backup(files_for_targets, state.tree, state.check_still_available, dry_run)
         alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
+    is_complete = not failed and not bundles
     if not dry_run:
+        state.update_last_complete_backup(is_complete)
         save_state(state, state_file)
     state.status()
     if failed:
         log.error(f"{len(failed)} files could not be backed up:\n" + "\n".join(failed))
-    if failed or len(bundles):
+    if not is_complete:
         # not everything could be backed up
         sys.exit(1)

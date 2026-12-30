@@ -507,10 +507,3 @@ class Tree:
         """Whether path is the directory or located inside it, both have to be real paths."""
         path, directory = os.path.normcase(path), os.path.normcase(directory)
         return path == directory or path.startswith(directory.rstrip(os.sep) + os.sep)
-
-    @staticmethod
-    def from_json(json_dct: dict):
-        nodes: list[TreeNode] = []
-        for node in json_dct["_nodes"].values():
-            nodes.append(TreeNode.from_json(node))
-        return Tree(json_dct["root"], nodes)

@@ -6,8 +6,7 @@ from rich.console import Group as ConsoleGroup
 from rich.live import Live
 from rich.progress import MofNCompleteColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
 
-import alviss_backup.logging
-from alviss_backup.logging import create_copy_progress
+from alviss_backup.logging import create_copy_progress, stdout
 from alviss_backup.state import BackupTarget, FileNode, Tree
 
 from .copy_batch import CopyBatch
@@ -29,7 +28,7 @@ def backup(
         SpinnerColumn(), TextColumn("Processing targets"), MofNCompleteColumn(), TimeElapsedColumn(), expand=False
     )
     target_progress = create_copy_progress()
-    with Live(ConsoleGroup(task_progress, target_progress, fit=True), console=alviss_backup.logging.stdout):
+    with Live(ConsoleGroup(task_progress, target_progress, fit=True), console=stdout):
         targets_task = task_progress.add_task("", total=len(files_for_targets), visible=len(files_for_targets) > 1)
         for target, files in files_for_targets:
             if not target.is_available():

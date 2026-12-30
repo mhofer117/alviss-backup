@@ -113,7 +113,7 @@ class RestoreBatch:
             return
         if os.path.isdir(dst) and not os.path.islink(dst):
             raise IsADirectoryError(errno.EISDIR, "not replacing a directory", dst)
-        if not self.overwrite or file.newer or (info.st_dev, info.st_ino) in self._written:
+        if not self.overwrite or (info.st_dev, info.st_ino) in self._written:
             raise FileExistsError(
                 errno.EEXIST,
                 "not overwriting an existing file, the file system may not distinguish upper and lower case "

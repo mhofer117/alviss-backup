@@ -6,9 +6,8 @@ from dataclasses import dataclass, field
 
 from rich.live import Live
 
-import alviss_backup.logging
-from alviss_backup.logging import create_copy_progress
-from alviss_backup.state import BackupTarget, FileNode, Tree
+from alviss_backup.logging import create_copy_progress, stdout
+from alviss_backup.state import BackupTarget, Tree
 
 from .content import Content
 from .directories import Directories
@@ -21,15 +20,13 @@ log = logging.getLogger("rich")
 @dataclass
 class RestoreResult:
     restored: list[RestoreFile] = field(default_factory=list)
-    outdated: list[str] = field(default_factory=list)  # restored now or before, but the last known version is not backed up
     unchanged: int = 0  # already there
     conflicts: list[str] = field(default_factory=list)  # something else is already there
     offline: dict[str, list[RestoreFile]] = field(default_factory=dict)  # by the names of the targets with a copy
-    not_backed_up: list[str] = field(default_factory=list)  # missing, and there is no copy of any version
     failed: list[str] = field(default_factory=list)
 
     def is_complete(self) -> bool:
-        return not (self.outdated or self.conflicts or self.offline or self.not_backed_up or self.failed)
+        return not (self.conflicts or self.offline or self.failed)
 
 
 @dataclass
@@ -41,7 +38,6 @@ class _TargetFiles:
 def restore(
     plan: RestorePlan,
     targets: list[BackupTarget],
-    source_tree: Tree,
     destination: Tree,
     *,
     overwrite: bool = False,
@@ -56,9 +52,7 @@ def restore(
                 log.debug(f"restoring {file.path} from {target_files.target.name}")
                 result.restored.append(file)
     else:
-        _copy(files_by_target, source_tree, destination, overwrite, result)
-    result.not_backed_up = [path for path in plan.not_backed_up if not os.path.lexists(destination.absolute(path))]
-    result.outdated.extend(file.path for file in result.restored if file.newer)
+        _copy(files_by_target, destination, overwrite, result)
     return result
 
 
@@ -74,11 +68,8 @@ def _assign_targets(
         if os.path.lexists(dst):
             if _is_restored(dst, file, copy):
                 result.unchanged += 1
-                if file.newer and not _is_newer(dst, file.newer):
-                    result.outdated.append(file.path)
                 continue
-            # an old version must never replace what may be the only copy of a newer one
-            if not overwrite or file.newer:
+            if not overwrite:
                 result.conflicts.append(file.path)
                 continue
         if copy:
@@ -96,28 +87,22 @@ def _is_restored(dst: str, file: RestoreFile, copy: Version | None) -> bool:
         return False
     if not existing:
         return False
-    originals = [Content.of_node(file.metadata)]
-    if file.newer:
-        originals.append(Content.of_node(file.newer))
-    if copy:
+    backups = [Content.of_node(file.metadata)]
+    if copy:  # None if its target is offline
         # may differ from the state if the file was changed while it was backed up
         with suppress(OSError):
             on_target = Content.on_disk(copy.target.absolute(copy.node.path))
             if on_target:
-                originals.append(on_target)
-    return any(existing.is_copy_of(original) for original in originals)
+                backups.append(on_target)
+    # the existing file may also be the original of the backup, with a more exact time than the target can store
+    return any(existing.is_copy_of(backup) or backup.is_copy_of(existing) for backup in backups)
 
 
-def _is_newer(dst: str, newer: FileNode) -> bool:
-    existing = Content.on_disk(dst)
-    return existing is not None and existing.is_copy_of(Content.of_node(newer))
-
-
-def _copy(files_by_target: list[_TargetFiles], source_tree: Tree, destination: Tree, overwrite: bool, result: RestoreResult):
-    directories = Directories(destination, source_tree)
+def _copy(files_by_target: list[_TargetFiles], destination: Tree, overwrite: bool, result: RestoreResult):
+    directories = Directories(destination)
     batch = RestoreBatch(destination, directories, overwrite, result.restored, result.failed)
     copy_progress = create_copy_progress()
-    with Live(copy_progress, console=alviss_backup.logging.stdout):
+    with Live(copy_progress, console=stdout):
         try:
             for target_files in files_by_target:
                 target, files = target_files.target, target_files.files

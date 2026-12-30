@@ -30,9 +30,8 @@ class _Pending:
 class Directories:
     """Creates the directories for restored files. Existing ones keep their times and permissions."""
 
-    def __init__(self, destination: Tree, source_tree: Tree):
+    def __init__(self, destination: Tree):
         self.destination = destination
-        self.source_tree = source_tree
         self._existing: set[str] = {""}
         self._prepared: set[str] = set()
         self._pending: dict[str, _Pending] = {}
@@ -76,7 +75,7 @@ class Directories:
 
     def _create(self, path: str, version: Version):
         disk_path = self.destination.absolute(path)
-        original = self.source_tree.get_dir(path) or version.target.get_dir(posixpath.join(version.prefix, path))
+        original = version.target.get_dir(posixpath.join(version.prefix, path))
         if not original:
             os.mkdir(disk_path)
             return

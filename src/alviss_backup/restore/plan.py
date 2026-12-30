@@ -31,9 +31,11 @@ class Version:
 @dataclass
 class RestoreFile:
     path: str
-    metadata: FileNode  # from the source if possible, a target may not support exact times and permissions
     copies: list[Version]  # all of the same version, at least one
-    newer: FileNode | None  # the last known version in the source, if that one is not backed up
+
+    @property
+    def metadata(self) -> FileNode:
+        return self.copies[0].node
 
 
 @dataclass
@@ -41,7 +43,6 @@ class RestorePlan:
     files: list[RestoreFile] = field(default_factory=list)
     # known files without any version which may be restored
     skipped: list[str] = field(default_factory=list)  # deleted, or not existing at the requested date
-    not_backed_up: list[str] = field(default_factory=list)
     unmatched: list[str] = field(default_factory=list)  # parts of the selection for which there is nothing to restore
 
 
@@ -52,26 +53,12 @@ def create_plan(state: State, selection: RestoreSelection, at_date: datetime | N
     unmatched = {path for path in unmatched if path in selection.patterns or not _is_directory(state, path)}
     versions = _find_versions(state, selection)
     for path, path_versions in versions.items():
-        source = state.tree.get_file(path)
-        copies = _choose(path_versions, source, at_date)
+        copies = _choose(path_versions, at_date)
         if not copies:
             plan.skipped.append(path)
             continue
         unmatched -= selection.matching(path) or set()
-        metadata, newer = copies[0].node, None
-        if source and any(copy.node.size_mtime_equals(source) for copy in copies):
-            metadata = source
-        elif source and not at_date and copies[0].removed_at:
-            newer = source
-        plan.files.append(RestoreFile(path, metadata, copies, newer))
-    if not at_date:
-        for file in state.tree.all_files():
-            if file.state == BackupState.IGNORE or file.path in versions:
-                continue
-            matching = selection.matching(file.path)
-            if matching is not None:
-                unmatched -= matching
-                plan.not_backed_up.append(file.path)
+        plan.files.append(RestoreFile(path, copies))
     plan.unmatched = sorted(unmatched)
     return plan
 
@@ -91,7 +78,7 @@ def _find_versions(state: State, selection: RestoreSelection) -> dict[str, list[
 
 
 def _get_version(target: BackupTarget, node: FileNode) -> Version | None:
-    """Returns None for files which are no usable copy."""
+    """Returns None for files which are not usable copies."""
     if node.state == BackupState.MOVED:
         # still at its old path on the target
         return Version(target, node, node.moved_to, "", None) if node.moved_to else None
@@ -131,7 +118,7 @@ def _end_of_period(archive: str) -> datetime | None:
         return None
 
 
-def _choose(versions: list[Version], source: FileNode | None, at_date: datetime | None) -> list[Version]:
+def _choose(versions: list[Version], at_date: datetime | None) -> list[Version]:
     """All copies of the version to restore, empty if the file should not exist."""
     best: Version | None
     if at_date:
@@ -147,9 +134,7 @@ def _choose(versions: list[Version], source: FileNode | None, at_date: datetime 
         best = min(candidates, key=lambda v: (-v.node.mtime, v.removed_at or datetime.max), default=None)
     else:
         candidates = [version for version in versions if not version.removed_at]
-        if not candidates and source and source.state != BackupState.IGNORE:
-            candidates = versions  # the file was changed, but not backed up since. An old version is better than nothing
-        best = max(candidates, key=lambda v: (v.removed_at or datetime.max, v.node.mtime), default=None)
+        best = max(candidates, key=lambda v: v.node.mtime, default=None)
     return [version for version in candidates if _is_same_version(version, best)] if best else []
 
 
@@ -159,4 +144,4 @@ def _is_same_version(first: Version, second: Version) -> bool:
 
 
 def _is_directory(state: State, path: str) -> bool:
-    return any(tree.get_dir(path) for tree in (state.tree, *state.targets))
+    return any(tree.get_dir(path) for tree in state.targets)

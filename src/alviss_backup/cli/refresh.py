@@ -1,6 +1,6 @@
 import typer
 
-from alviss_backup.state import init_state, save_state
+from alviss_backup.state import BackupState, init_state, save_state
 
 from ._app import app, common_arg_excludes, common_arg_state_file
 from ._locks import Locks
@@ -17,5 +17,6 @@ def refresh(
     state = init_state(state_file)
     locks.add_targets(state.targets)
     state.refresh(excludes)
+    state.update_last_complete_backup(all(file.state != BackupState.NOT_BACKED_UP for file in state.tree.all_files()))
     save_state(state, state_file)
     state.status()

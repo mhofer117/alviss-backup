@@ -5,7 +5,7 @@ import os
 import shutil
 import sys
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 from harness import ARCHIVE, STATE, files, snapshot
@@ -110,7 +110,7 @@ def test_existing_files(sandbox):
     sandbox.delete("lost")
 
     result = restore(sandbox, expect=1)
-    assert "1 files not restored, because they exist with another content" in result.output
+    assert "1 files not restored, because they exist with different content" in result.output
     assert contents(sandbox.source) == {"changed": b"new content", "added": b"added", "lost": b"lost"}
     restore(sandbox, "--overwrite")
     assert contents(sandbox.source) == {"changed": b"old", "added": b"added", "lost": b"lost"}
@@ -316,7 +316,7 @@ def test_moved_file_on_an_offline_target(sandbox):
     sandbox.mount("disk")
     lose_source(sandbox)
     restore(sandbox)
-    assert_same(snapshot(sandbox.source), source)
+    assert_same(files(snapshot(sandbox.source)), files(source))  # the target does not know the new directory yet
 
 
 def test_latest_version_is_not_backed_up(sandbox):
@@ -326,20 +326,72 @@ def test_latest_version_is_not_backed_up(sandbox):
     sandbox.unmount("disk")
     sandbox.write("changed", "new content")
     sandbox.write("added", "added")
+    # some time ago, the clock may be set back a bit during the test
+    completed = datetime.now().astimezone() - timedelta(hours=1)
+    state = sandbox.state()
+    state["last_complete_backup"] = completed.isoformat()
+    sandbox.state_file.write_text(json.dumps(state))
     sandbox.backup(expect=1)
     sandbox.mount("disk")
-    restore(sandbox, "--overwrite")
+    # the old version never replaces the new one
+    assert "The latest backup is incomplete" in restore(sandbox, "--overwrite").output
     assert contents(sandbox.source) == {"changed": b"new content", "added": b"added"}
-    sandbox.write("changed", "even newer content")
-    restore(sandbox, "--overwrite", expect=1)
-    assert contents(sandbox.source)["changed"] == b"even newer content"
 
     lose_source(sandbox)
-    result = restore(sandbox, expect=1)
-    assert "1 files were restored in an old version" in result.output
-    assert "1 files were never backed up" in result.output
+    result = restore(sandbox)
+    assert "The latest backup is incomplete" in result.output
+    assert "1 files skipped, they were deleted from the source or changed without a new backup" in result.output
+    assert contents(sandbox.source) == {}
+    at_date = completed.strftime("%Y-%m-%dT%H:%M:%S")
+    assert f'run the same command again with "--at-date {at_date}"' in result.output
+    result = restore(sandbox, "--at-date", at_date)
+    assert "The latest backup is incomplete" not in result.output
     assert contents(sandbox.source) == {"changed": b"old"}
-    assert "1 files were restored in an old version" in restore(sandbox, expect=1).output  # still reported
+
+
+def test_existing_files_of_a_target_with_coarse_times(sandbox):
+    """The originals have more exact times than their backup, they are neither conflicts nor replaced by it."""
+    sandbox.write("file", "content")
+    sandbox.init("disk")
+    sandbox.backup()
+    copy = sandbox.targets["disk"] / "file"
+    coarse = copy.stat().st_mtime // 2 * 2
+    os.utime(copy, (coarse, coarse))
+    assert sandbox.run("refresh", sandbox.state_file).code == 0
+    source = snapshot(sandbox.source)
+    assert "1 files already existed" in restore(sandbox).output
+    assert "1 files already existed" in restore(sandbox, "--overwrite").output
+    assert_same(snapshot(sandbox.source), source)
+
+
+def test_copy_which_differs_from_the_state(sandbox):
+    """E.g. if the file was changed while it was backed up. What was restored is recognized by the next run."""
+    sandbox.write("file", "content")
+    sandbox.init("disk")
+    sandbox.backup()
+    copy = sandbox.targets["disk"] / "file"
+    copy.write_text("newer content")
+    os.utime(copy, (1_700_000_000, 1_700_000_000))
+    lose_source(sandbox)
+    assert "is not in the state which was last seen" in restore(sandbox).output
+    assert contents(sandbox.source) == {"file": b"newer content"}
+    assert "1 files already existed" in restore(sandbox).output
+
+
+def test_state_file_of_an_older_version(sandbox):
+    """It also contains the nodes of the source, and not the time of the last complete backup."""
+    sandbox.write("file", "content")
+    sandbox.init("disk")
+    sandbox.backup()
+    state = sandbox.state()
+    state["tree"]["_nodes"] = {path: node for path, node in state["targets"][0]["_nodes"].items() if path in ("", "file")}
+    del state["last_complete_backup"], state["is_complete"]
+    sandbox.state_file.write_text(json.dumps(state))
+    lose_source(sandbox)
+    assert "no record of a complete backup" in restore(sandbox).output
+    assert contents(sandbox.source) == {"file": b"content"}
+    sandbox.backup()
+    assert sandbox.state()["tree"]["_nodes"] == {}
 
 
 def test_dry_run(sandbox):
