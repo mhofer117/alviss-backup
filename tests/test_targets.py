@@ -2,7 +2,7 @@
 
 import os
 
-from harness import ID, STATE
+from harness import ARCHIVE, ID, STATE
 
 KB100 = 100_000
 FITS_TWO = 300_000  # two files of 100 KB, directories and the reserved space for the state
@@ -63,6 +63,47 @@ def test_offline_target(sandbox):
     sandbox.backup("--archive")
     assert sandbox.backed_up("disk1") == [f"keep/{index}" for index in range(10)]
     assert sorted(sandbox.archived("disk1").values()) == [b"deleted", b"old"]
+
+
+def test_changes_are_remembered_for_an_offline_target(sandbox):
+    """The times of removal and the moves which were noticed while it was offline are applied once it is back."""
+
+    def remembered() -> dict:
+        nodes = sandbox.state()["targets"][0]["_nodes"]
+        return {path: (nodes[path]["removed_at"], nodes[path]["moved_to"]) for path in ("deleted", "old")}
+
+    sandbox.populate()
+    sandbox.write("deleted", "deleted file")
+    sandbox.write("old", "content")
+    sandbox.init("disk")
+    sandbox.backup()
+    inode = os.stat(sandbox.targets["disk"] / "old").st_ino
+    sandbox.unmount("disk")
+    sandbox.delete("deleted")
+    sandbox.rename("old", "new")
+    assert sandbox.run("refresh", sandbox.state_file).code == 0
+    expected = remembered()
+    assert all(removed_at for removed_at, _ in expected.values())
+    assert expected["old"][1] == "new"
+
+    # the exclude also ignores the files on the target
+    for command in (
+        ["refresh"],
+        ["backup"],
+        ["backup", "--archive"],
+        ["refresh", "--exclude", "^(deleted|old)$"],
+        ["refresh"],
+    ):
+        name, *options = command
+        result = sandbox.run(name, sandbox.state_file, *options)
+        assert result.code == 0, result.output
+        assert remembered() == expected, command
+    sandbox.mount("disk")
+    sandbox.backup("--archive")
+    assert os.stat(sandbox.targets["disk"] / "new").st_ino == inode
+    (archived,) = [path for path in sandbox.archived("disk") if path.endswith("/deleted")]
+    node = sandbox.state()["targets"][0]["_nodes"][f"{ARCHIVE}/{archived}"]
+    assert (node["state"], node["removed_at"]) == ("ARCHIVED", expected["deleted"][0])
 
 
 def test_all_targets_offline(sandbox):

@@ -15,6 +15,7 @@ def refresh(
     locks = ctx.with_resource(Locks())
     locks.add_state_file(state_file)
     state = init_state(state_file)
+    locks.add_source(state.tree.root)
     locks.add_targets(state.targets)
     state.refresh(excludes)
     state.update_last_complete_backup(all(file.state != BackupState.NOT_BACKED_UP for file in state.tree.all_files()))

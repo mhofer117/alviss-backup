@@ -7,7 +7,7 @@ import pytest
 from harness import ID
 from test_backup import needs_permissions
 
-from alviss_backup.util import FileLock
+from alviss_backup.util import DirectoryLock, FileLock
 
 
 @pytest.fixture
@@ -84,6 +84,37 @@ def test_concurrent_run(backed_up, locked):
     finally:
         lock.release()
     backed_up.backup()
+
+
+def test_restore_to_the_source_is_running(backed_up):
+    """Even a backup with another state file and other targets must not take the missing files as deleted."""
+    other_state, other_target = backed_up.state_file.with_name("other.json"), backed_up.new_directory("other")
+    answers = f"other\n{other_target}\n\n4\n"
+    assert backed_up.run("init", other_state, "--root", backed_up.source, answers=answers).code == 0
+    lock = DirectoryLock(str(backed_up.source))
+    lock.acquire()
+    try:
+        for command in ("backup", "refresh"):
+            for state_file in (backed_up.state_file, other_state):
+                result = backed_up.run(command, state_file)
+                assert result.code == 1, result.output
+                assert f"source {backed_up.source} is in use" in result.output
+    finally:
+        lock.release()
+    assert backed_up.run("backup", other_state).code == 0
+
+
+def test_source_is_read_by_another_backup(backed_up):
+    lock = DirectoryLock(str(backed_up.source), is_shared=True)
+    lock.acquire()
+    try:
+        assert backed_up.run("backup", backed_up.state_file).code == 0
+        result = backed_up.run("restore", backed_up.state_file)
+        assert result.code == 1
+        assert f"destination {backed_up.source} is in use" in result.output
+    finally:
+        lock.release()
+    assert backed_up.run("restore", backed_up.state_file).code == 0
 
 
 def test_missing_state_file(sandbox):

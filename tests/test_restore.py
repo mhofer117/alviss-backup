@@ -8,7 +8,9 @@ import time
 from datetime import date, datetime, timedelta
 
 import pytest
-from harness import ARCHIVE, STATE, files, snapshot
+from harness import ARCHIVE, ID, STATE, files, snapshot
+
+from alviss_backup.util import FileLock
 
 needs_symlinks = pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs special privileges")
 
@@ -34,6 +36,12 @@ def new_destination(sandbox, name="restored"):
     path = sandbox.root / name
     path.mkdir()
     return path
+
+
+def write_list(sandbox, *paths):
+    listed = sandbox.root / "list.txt"
+    listed.write_text("".join(f"{path}\n" for path in paths), encoding="utf-8")
+    return listed
 
 
 def assert_same(actual, expected):
@@ -193,13 +201,28 @@ def test_at_date(sandbox):
     sandbox.backup("--archive")
 
     latest = new_destination(sandbox, "latest")
-    assert 'use "--at-date" to restore them' in restore(sandbox, "--root", latest, "--path", "dir").output
+    restore(sandbox, "--root", latest, "--path", "dir")
     assert contents(latest) == {"dir/changed": b"new content", "dir/added": b"added"}
-    assert restore(sandbox, "--root", latest, "--path", "dir/deleted", expect=1)
+    result = restore(sandbox, "--root", latest, "--path", "dir/deleted", expect=1)
+    assert 'nothing to restore for (deleted files need "--at-date"' in result.output and "dir/deleted" in result.output
 
     old = new_destination(sandbox, "old")
     restore(sandbox, "--root", old, "--path", "dir", "--at-date", today)
     assert contents(old) == {"dir/changed": b"old", "dir/deleted": b"deleted"}
+
+    single = new_destination(sandbox, "single")
+    restore(sandbox, "--root", single, "--files-from", write_list(sandbox, "dir/changed"), "--at-date", today)
+    assert contents(single) == {"dir/changed": b"old"}
+
+
+def test_path_and_list_of_files_cannot_be_combined(sandbox):
+    sandbox.write("file", "content")
+    sandbox.init("disk")
+    sandbox.backup()
+    lose_source(sandbox)
+    result = restore(sandbox, "--path", "file", "--files-from", write_list(sandbox, "file"), expect=2)
+    assert "cannot be combined with --path" in result.output
+    assert contents(sandbox.source) == {}
 
 
 def test_at_date_in_a_merged_archive(sandbox):
@@ -340,7 +363,6 @@ def test_latest_version_is_not_backed_up(sandbox):
     lose_source(sandbox)
     result = restore(sandbox)
     assert "The latest backup is incomplete" in result.output
-    assert "1 files skipped, they were deleted from the source or changed without a new backup" in result.output
     assert contents(sandbox.source) == {}
     at_date = completed.strftime("%Y-%m-%dT%H:%M:%S")
     assert f'run the same command again with "--at-date {at_date}"' in result.output
@@ -412,6 +434,29 @@ def test_state_file_of_a_target(sandbox):
     # restore() checks that no lock file is left on the target
     restore(sandbox, "--root", destination, state_file=sandbox.targets["disk"] / STATE)
     assert contents(destination) == {"file": b"content"}
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_targets_are_locked(sandbox, read_only):
+    """A backup in the meantime would delete files on the targets which are not restored yet."""
+    sandbox.write("dir/file", "content")
+    sandbox.init("disk")
+    sandbox.backup()
+    lose_source(sandbox)
+    target = sandbox.targets["disk"]
+    if read_only:
+        for path in (*target.rglob("*"), target):
+            path.chmod(0o555 if path.is_dir() else 0o444)
+
+    lock = FileLock(str(target / ID))
+    lock.acquire()
+    try:
+        assert "target disk at" in restore(sandbox, expect=1).output
+        assert snapshot(sandbox.source) == {}
+    finally:
+        lock.release()
+    assert "could not lock" not in restore(sandbox).output
+    assert contents(sandbox.source) == {"dir/file": b"content"}
 
 
 def test_refused_destinations(sandbox):

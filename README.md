@@ -28,7 +28,10 @@ See `alviss --help` and `alviss COMMAND --help` for all commands and options.
 * Windows junctions in the source are followed like directories, unless this would lead into a loop or into a target.
   Junctions on targets are never followed, `backup` aborts if one is in the way
 * `init`, `backup` and `refresh` lock the state file and all online targets, so that only one of them runs at a time.
-  An empty `STATE_FILE.lock` is left next to the state file. `restore` only locks the online targets
+  An empty `STATE_FILE.lock` is left next to the state file
+* `restore` locks the online targets, even if they are read-only, and the directory it restores to. `backup` and `refresh`
+  of this directory are refused in the meantime, also with another state file. This does not include directories above or
+  below it. On Windows, it only applies to the same user, and an empty `alviss-*.lock` is left in the temporary directory
 
 ### restore
 ````
@@ -39,6 +42,7 @@ alviss restore STATE_FILE --at-date 2026-12-24        # including files which we
 ````
 * files are restored from all online targets. If some are on other targets, mount those and run the same command again,
   files which are already restored are skipped
+* `--path` and `--files-from` cannot be combined, but each of them with `--at-date`
 * existing files are never replaced without `--overwrite`, which also replaces newer ones. Files which are not in the
   backup are left alone. To compare them first, restore to another directory with `--root`
 * the targets and the state file are not changed, so targets can be mounted read-only
@@ -138,12 +142,14 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [ ] robust duplicate detection using hashes in addition to size and mtime?
 * [ ] try to keep directories on one target (independent of depth)
 * [ ] minimal agent instructions
+* [ ] example script for mergerfs use-case
+* [ ] re-enable "macos-latest" as pipeline os when the runners are working again
 * [ ] check/change:
     * [x] own_files is at multiple places, maybe it can be combined into one class
-    * [ ] OBSOLETE on offline targets should not loose their removed_at or moved_to values
+    * [x] OBSOLETE on offline targets should not loose their removed_at or moved_to values
     * [ ] can copybatch and restorebatch be merged into one class?
-    * [ ] do not lock invididual targets during restore (they may be readonly?), instead - lock the destination directory somehow
-    * [ ] restore should not accept path and from-date at the same time
-    * [ ] maybe `unmatched` in plan should be split by files and patterns?
-    * [ ] if no date is given in restore, we could just ignore archived files in plan.py:_find_versions?
+    * [x] ~~do not lock individual targets during restore~~ lock the destination directory as well
+    * [x] restore should not accept path and files-from at the same time
+    * [x] ~~maybe `unmatched` in plan should be split by files and patterns?~~ it only contains one of them now
+    * [x] if no date is given in restore, we could just ignore archived files in plan.py:_find_versions?
     * [ ] directories.py contains some duplicate code that also exists in backup, maybe the logic can be combined? same for copybatch and restorebatch

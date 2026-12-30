@@ -75,6 +75,7 @@ def backup(
         log.error('nothing was changed. Fix the target paths using "init"')
         raise typer.Exit(1)
     if not dry_run:
+        locks.add_source(state.tree.root)
         locks.add_targets(state.targets)
     # targets which were never scanned only hold foreign files, do not count those as removals
     scanned_targets = [target for target in state.targets if target.all_files()]

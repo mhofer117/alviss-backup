@@ -1,6 +1,6 @@
 from .copy_file import copy_file
 from .disk_block_size import disk_block_size
-from .file_lock import FileLock
+from .file_lock import DirectoryLock, FileLock
 from .flush_drive_cache import flush_drive_cache
 from .format_size import format_size
 from .long_path import long_path

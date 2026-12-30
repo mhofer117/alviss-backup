@@ -40,7 +40,8 @@ def restore(
             "--path",
             show_default=False,
             help="Only restore this file or directory, relative to the source. "
-            "Each part may use the wildcards *, ? and [...]. Can be used multiple times.",
+            "Each part may use the wildcards *, ? and [...]. Can be used multiple times, "
+            "but not together with --files-from.",
         ),
     ] = None,
     files_from: Annotated[
@@ -79,6 +80,8 @@ def restore(
 
     Neither the targets nor the state file are changed.
     """
+    if paths and files_from:
+        raise typer.BadParameter("cannot be combined with --path", param_hint="--files-from")
     selection = alviss_backup.restore.RestoreSelection(paths, _read_list(files_from) if files_from else None)
     state = init_state(state_file)
     if not state.targets:
@@ -88,11 +91,13 @@ def restore(
     if not dry_run:
         # keeps a backup from changing them in the meantime. The state file is not locked, this would leave a file on
         # the target if its own copy of the state is used
-        ctx.with_resource(Locks()).add_targets(state.targets)
+        locks = ctx.with_resource(Locks())
+        locks.add_destination(destination.root)
+        locks.add_targets(state.targets)
     plan = alviss_backup.restore.create_plan(state, selection, at_date)
     log.info(f"restoring to {destination.root}, as of {at_date or state.timestamp}")
     result = alviss_backup.restore.restore(plan, state.targets, destination, overwrite=overwrite, dry_run=dry_run)
-    _report(plan, result, at_date, dry_run, state.is_complete)
+    _report(plan, result, at_date, dry_run)
     if not at_date and not state.is_complete:
         _warn_incomplete(state)
     if not result.is_complete() or plan.unmatched:
@@ -124,10 +129,7 @@ def _open_destination(state: State, root: Path | None) -> Tree:
 
 
 def _warn_incomplete(state: State):
-    message = (
-        "The latest backup is incomplete. Files may be missing, or skipped although they were not deleted, "
-        "if their latest version was not backed up."
-    )
+    message = "The latest backup is incomplete. Files are missing if their latest version was not backed up."
     if state.last_complete_backup:
         # --at-date expects local time without fractions
         at_date = datetime.fromisoformat(state.last_complete_backup).astimezone().strftime("%Y-%m-%dT%H:%M:%S")
@@ -144,20 +146,13 @@ def _report(
     result: alviss_backup.restore.RestoreResult,
     at_date: datetime | None,
     dry_run: bool,
-    is_complete: bool,
 ):
     size = sum(file.metadata.size for file in result.restored)
     log.info(f"{len(result.restored)} files {'would be ' if dry_run else ''}restored, size: {format_size(size)}")
     if result.unchanged:
         log.info(f"{result.unchanged} files already existed")
     if plan.skipped:
-        if at_date:
-            reason = "did not exist at that time, or their version is not archived"
-        elif is_complete:
-            reason = 'were deleted from the source, use "--at-date" to restore them'
-        else:
-            reason = 'were deleted from the source or changed without a new backup, use "--at-date" to restore them'
-        log.info(f"{len(plan.skipped)} files skipped, they {reason}")
+        log.info(f"{len(plan.skipped)} files skipped, they did not exist at that time, or their version is not archived")
         for path in plan.skipped:
             log.debug(f"skipped {path}")
     if result.conflicts:
@@ -168,7 +163,8 @@ def _report(
     if result.failed:
         log.error(f"{len(result.failed)} files could not be restored:\n" + "\n".join(result.failed))
     if plan.unmatched:
-        log.error("there is nothing to restore for:\n" + "\n".join(plan.unmatched))
+        hint = "" if at_date else ' (deleted files need "--at-date")'
+        log.error(f"there is nothing to restore for{hint}:\n" + "\n".join(plan.unmatched))
     for names, files in result.offline.items():
         log.error(
             f"{len(files)} files ({format_size(sum(file.metadata.size for file in files))}) are on {names}, "

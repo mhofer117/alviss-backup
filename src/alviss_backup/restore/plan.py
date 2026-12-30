@@ -37,17 +37,15 @@ class RestoreFile:
 @dataclass
 class RestorePlan:
     files: list[RestoreFile] = field(default_factory=list)
-    # known files without any version which may be restored
-    skipped: list[str] = field(default_factory=list)  # deleted, or not existing at the requested date
+    skipped: list[str] = field(default_factory=list)  # known files without a version of the requested date
     unmatched: list[str] = field(default_factory=list)  # parts of the selection for which there is nothing to restore
 
 
 def create_plan(state: State, selection: RestoreSelection, at_date: datetime | None = None) -> RestorePlan:
     """Only relies on the state. Scanning the source would mark the lost files as removed."""
     plan = RestorePlan()
-    unmatched = selection.files if selection.is_everything else selection.files | selection.patterns
-    unmatched = {path for path in unmatched if path in selection.patterns or not _is_directory(state, path)}
-    versions = _find_versions(state, selection)
+    unmatched = selection.patterns | {path for path in selection.files if not _is_directory(state, path)}
+    versions = _find_versions(state, selection, at_date)
     for path, path_versions in versions.items():
         copies = _choose(path_versions, at_date)
         if not copies:
@@ -59,8 +57,8 @@ def create_plan(state: State, selection: RestoreSelection, at_date: datetime | N
     return plan
 
 
-def _find_versions(state: State, selection: RestoreSelection) -> dict[str, list[Version]]:
-    """The versions of all selected files, by path in the source."""
+def _find_versions(state: State, selection: RestoreSelection, at_date: datetime | None) -> dict[str, list[Version]]:
+    """The versions of all selected files, by path in the source. Without a date only the current ones."""
     versions: dict[str, list[Version]] = {}
     for target in state.targets:
         for node in target.all_files():
@@ -68,7 +66,9 @@ def _find_versions(state: State, selection: RestoreSelection) -> dict[str, list[
             if node.state == BackupState.IGNORE and selection.is_everything:
                 continue
             version = _get_version(target, node)
-            if version and selection.matching(version.path) is not None:
+            if not version or (version.removed_at and not at_date):
+                continue
+            if selection.matching(version.path) is not None:
                 versions.setdefault(version.path, []).append(version)
     return versions
 
@@ -116,7 +116,7 @@ def _end_of_period(archive: str) -> datetime | None:
 
 def _choose(versions: list[Version], at_date: datetime | None) -> list[Version]:
     """All copies of the version to restore, empty if the file should not exist."""
-    best: Version | None
+    candidates = versions
     if at_date:
         # the last one which was written before the date, unless it was already removed again. An older one may still count
         # as existing, because its removal is only noticed by the next backup. It is chosen if both have the same time
@@ -125,12 +125,9 @@ def _choose(versions: list[Version], at_date: datetime | None) -> list[Version]:
             for version in versions
             if (not version.removed_at or version.removed_at > at_date) and version.node.mtime <= at_date.timestamp()
         ]
-        # we choose newest version min(-) by mtime. If there are multiple candidates,
-        # the oldest version by removed_at is chosen as the version closest to the at_date
-        best = min(candidates, key=lambda v: (-v.node.mtime, v.removed_at or datetime.max), default=None)
-    else:
-        candidates = [version for version in versions if not version.removed_at]
-        best = max(candidates, key=lambda v: v.node.mtime, default=None)
+    # we choose newest version min(-) by mtime. If there are multiple candidates,
+    # the oldest version by removed_at is chosen as the version closest to the at_date
+    best = min(candidates, key=lambda v: (-v.node.mtime, v.removed_at or datetime.max), default=None)
     return [version for version in candidates if _is_same_version(version, best)] if best else []
 
 

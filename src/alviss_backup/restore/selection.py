@@ -9,22 +9,24 @@ class RestoreSelection:
 
     def __init__(self, patterns: Iterable[str] | None = None, files: Iterable[str] | None = None):
         """
+        Either patterns or files, not both.
         patterns select files, and directories with all of their content. Each part may use the wildcards *, ? and [...]
         files are taken literally. Directories do not select their content, so that a list may contain them.
         """
         self.patterns: set[str] = {RestoreSelection._normalize(pattern) for pattern in patterns or []}
+        if "" in self.patterns:
+            self.patterns = set()  # the source itself
         self.files: set[str] = {RestoreSelection._normalize(file) for file in files or []}
-        self.is_everything: bool = "" in self.patterns or (not self.patterns and files is None)
+        self.is_everything: bool = not self.patterns and files is None
         self._pattern_parts = [(pattern, pattern.split("/")) for pattern in self.patterns]
 
     def matching(self, path: str) -> set[str] | None:
         """The patterns and files which select the path, None if it is not selected."""
         if self.is_everything:
-            return {"", path}
-        matching = {pattern for pattern, parts in self._pattern_parts if RestoreSelection._matches(path, pattern, parts)}
+            return set()
         if path in self.files:
-            matching.add(path)
-        return matching or None
+            return {path}
+        return {pattern for pattern, parts in self._pattern_parts if RestoreSelection._matches(path, pattern, parts)} or None
 
     @staticmethod
     def _matches(path: str, pattern: str, pattern_parts: list[str]) -> bool:

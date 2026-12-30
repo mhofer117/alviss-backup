@@ -180,15 +180,15 @@ class State:
                     node.state = BackupState.ARCHIVED
                 elif current_item and node.equals(current_item):
                     node.state = BackupState.BACKED_UP
+                    # all other files keep the time of their removal, even while they are archived or ignored
+                    node.removed_at = None
+                    node.moved_to = None
                     # also mark original node as backed up
                     current_item.state = BackupState.BACKED_UP
                 elif node.state != BackupState.OBSOLETE:
                     node.state = BackupState.OBSOLETE
-                    # already set if it was taken for a moved file until now
+                    # already set if it was taken for a moved file or ignored until now
                     node.removed_at = node.removed_at or time.time()
-                # archived files keep the time of their removal, even while they are ignored
-                if node.state != BackupState.OBSOLETE and not BackupTarget.is_archive_path(node.path):
-                    node.removed_at = None
         self._detect_restored()
         # detect MOVED files by comparing source NOT_BACKED_UP and target OBSOLETE
         not_backed_up: list[FileNode] = list(
