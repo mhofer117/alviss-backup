@@ -8,7 +8,7 @@ import alviss_backup.backup
 from alviss_backup.logging import log
 from alviss_backup.state import BackupState, BackupTarget, FileNode, init_state, save_state
 
-from ._app import app, common_arg_excludes, common_arg_root, common_arg_state_file
+from ._app import app, common_arg_excludes, common_arg_force, common_arg_root, common_arg_state_file
 from ._locks import Locks
 
 
@@ -53,14 +53,7 @@ def backup(
     ] = None,
     bundle_sort: Annotated[BundleSort | None, typer.Option(help="Only relevant in combination with --bundle-depth.")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
-    force: Annotated[
-        bool,
-        typer.Option(
-            "--force",
-            help="Proceed even if the source is empty or more than 25% of the files or bytes on the targets "
-            "are missing in the source.",
-        ),
-    ] = False,
+    force: common_arg_force = False,
 ):
     locks = ctx.with_resource(Locks())
     if not dry_run:
@@ -75,6 +68,7 @@ def backup(
         log.error('nothing was changed. Fix the target paths using "init"')
         raise typer.Exit(1)
     if not dry_run:
+        locks.add_source(state.tree.root)
         locks.add_targets(state.targets)
     # targets which were never scanned only hold foreign files, do not count those as removals
     scanned_targets = [target for target in state.targets if target.all_files()]
@@ -91,11 +85,12 @@ def backup(
         alviss_backup.backup.verify_moves(state.targets, state.tree)
         # do not remove old versions if the new ones are not accessible anymore
         state.check_still_available()
+        alviss_backup.backup.stage_moves(state.targets, state.tree, dry_run)
         if archive:
             alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
         else:
             alviss_backup.backup.clean_old_files(state.targets, dry_run)
-        alviss_backup.backup.perform_moves(state.targets, state.tree, dry_run)
+        alviss_backup.backup.complete_moves(state.targets, state.tree, dry_run)
         alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
         alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)
@@ -123,11 +118,13 @@ def backup(
         failed: list[str] = alviss_backup.backup.backup(files_for_targets, state.tree, state.check_still_available, dry_run)
         alviss_backup.backup.sync_directory_times_from_source(state.targets, state.tree, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
+    is_complete = not failed and not bundles
     if not dry_run:
+        state.update_last_complete_backup(is_complete)
         save_state(state, state_file)
     state.status()
     if failed:
         log.error(f"{len(failed)} files could not be backed up:\n" + "\n".join(failed))
-    if failed or len(bundles):
+    if not is_complete:
         # not everything could be backed up
         sys.exit(1)

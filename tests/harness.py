@@ -262,9 +262,7 @@ class Sandbox:
             if is_complete:
                 foreign = [p for p in live(targets[name]) if p not in source and not any(e.search(p) for e in excludes)]
                 assert not foreign, f"files on {name} which are not in the source"
-        for node in state["tree"]["_nodes"].values():
-            if node["type"] == "FILE" and node["state"] == "BACKED_UP":
-                assert node["path"] in claimed, "the state claims a backup which is on no target"
+        assert state["is_complete"] == is_complete, "the state has to tell whether the last backup was complete"
         if is_complete:
             missing = [p for p in files(source) if p not in claimed and not any(e.search(p) for e in excludes)]
             assert not missing, "reported as success, but not backed up"
@@ -330,8 +328,9 @@ class Sandbox:
 
     def make_removable(self, *names: str):
         for start in names or ("",):
-            for directory, children, _ in os.walk(self.root / start):
-                for child in children:
+            for directory, directories, file_names in os.walk(self.root / start):
+                # directories have to be writable to remove their content, and on windows also the files themselves
+                for child in directories + file_names:
                     path = os.path.join(directory, child)
                     if not os.path.islink(path):
                         os.chmod(path, 0o700)

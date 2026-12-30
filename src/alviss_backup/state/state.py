@@ -17,9 +17,7 @@ from alviss_backup.constants import (
     archive_directory,
     copy_staging_prefix,
     move_staging_prefix,
-    state_staging_suffix,
-    target_id_file,
-    target_state_file,
+    target_own_files,
 )
 from alviss_backup.util import PathValidator, format_size
 
@@ -32,16 +30,22 @@ log = logging.getLogger("rich")
 class State:
     def __init__(self, tree: Tree, targets: list[BackupTarget], timestamp: str | None = None):
         self.version: int = 1
-        self.timestamp: str | None = timestamp
-        self.tree: Tree = tree
+        self.timestamp: str | None = timestamp  # start of the last scan
+        # whether everything found by the last scan is backed up. Not derived from the times, clocks may be set back
+        self.is_complete: bool = False
+        # when all files of the source were backed up for the last time
+        self.last_complete_backup: str | None = None
+        self.tree: Tree = tree  # the source, only its root is saved. Without nodes until it is scanned by refresh()
         self.targets: list[BackupTarget] = targets
         self.magic_files: list[str] = []
 
-    def check_available(self) -> bool:
+    def check_available(self, terminate: bool = True) -> bool:
         for magic_file in self.magic_files:
-            if not os.path.exists(os.path.join(self.tree.root, magic_file)):
+            if not os.path.lexists(os.path.join(self.tree.root, magic_file)):
                 log.error(f'source is offline. magic file "{magic_file}" not found in {self.tree.root}')
-                sys.exit(1)
+                if terminate:
+                    sys.exit(1)
+                return False
         return True
 
     def check_still_available(self):
@@ -51,9 +55,21 @@ class State:
             log.error(f"source went offline: {self.tree.root}")
             sys.exit(1)
 
+    def update_last_complete_backup(self, is_complete: bool):
+        """To be called after the last change of a run, with whether all files of the source are backed up now."""
+        self.is_complete = is_complete
+        if is_complete:
+            self.last_complete_backup = datetime.now(UTC).astimezone().isoformat()
+
+    def forget_complete_backup(self):
+        """To be called when backed up files are lost, there is no time anymore at which everything is available."""
+        self.is_complete = False
+        self.last_complete_backup = None
+
     def refresh(self, excludes: list[str] | None):
         self.check_available()
         self.timestamp = datetime.now(UTC).astimezone().isoformat()
+        self.is_complete = False  # until the run is finished, it may be aborted
         log.info(f"loading file tree from source {self.tree.root}")
         exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes or []))
 
@@ -101,6 +117,7 @@ class State:
         # rounded up generously; moved_to and directory children names are added explicitly.
         node_overhead = 256
         size = 1024 + len(self.tree.root) + sum(len(m) + 4 for m in self.magic_files)
+        # the source is not saved, but each of its files may be added to a target
         trees = [self.tree, *self.targets]
         for tree in trees:
             size += 512 + 2 * len(tree.root)
@@ -117,19 +134,15 @@ class State:
         return size
 
     def update_states(self, excludes: list[str] | None):  # ruff: ignore[C901]
-        if not excludes:
-            excludes = []
-        excludes.append(f"^{re.escape(target_state_file)}$")
-        excludes.append(f"^{re.escape(target_state_file + state_staging_suffix)}$")
-        excludes.append(f"^{re.escape(target_id_file)}$")
-        exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes))
+        exclude_patterns: list[re.Pattern] = list(map(re.compile, excludes or []))
         # ignored directories which could not be read are ignored on all sides, nothing below them counts as removed
         skipped: set = self.tree.skipped.union(*(target.skipped for target in self.targets))
 
         def is_ignored(path: str) -> bool:
             # incomplete copies are neither backed up nor considered as backup, the next backup run removes them
             return (
-                posixpath.basename(path).startswith(copy_staging_prefix)
+                path in target_own_files
+                or posixpath.basename(path).startswith(copy_staging_prefix)
                 or any(pattern.search(path) for pattern in exclude_patterns)
                 or any(path == directory or path.startswith(directory + "/") for directory in skipped)
             )
@@ -153,6 +166,8 @@ class State:
                 file.state = BackupState.IGNORE
             else:
                 file.state = BackupState.NOT_BACKED_UP
+        # archived files which were back in the source when it was scanned for the last time
+        restored = [n for target in self.targets for n in target.get_moved() if BackupTarget.is_archive_path(n.path)]
         # detect IGNORED/ARCHIVED/BACKED_UP, otherwise mark as OBSOLETE and set removed_at
         for target in self.targets:
             for node in target.all_files():
@@ -167,13 +182,19 @@ class State:
                     node.state = BackupState.ARCHIVED
                 elif current_item and node.equals(current_item):
                     node.state = BackupState.BACKED_UP
+                    # all other files keep the time of their removal, even while they are archived or ignored
+                    node.removed_at = None
+                    node.moved_to = None
                     # also mark original node as backed up
                     current_item.state = BackupState.BACKED_UP
                 elif node.state != BackupState.OBSOLETE:
                     node.state = BackupState.OBSOLETE
-                    node.removed_at = time.time()
-                if node.state != BackupState.OBSOLETE:
-                    node.removed_at = None
+                    # already set if it was taken for a moved file or ignored until now
+                    node.removed_at = node.removed_at or time.time()
+        self._detect_restored()
+        for node in restored:
+            if node.state != BackupState.MOVED:
+                node.removed_at = time.time()  # removed or replaced again, the time in the archive is the previous one
         # detect MOVED files by comparing source NOT_BACKED_UP and target OBSOLETE
         not_backed_up: list[FileNode] = list(
             filter(lambda file: file.state == BackupState.NOT_BACKED_UP, self.tree.all_files())
@@ -199,27 +220,37 @@ class State:
                     # more than one possible match in obsolete nodes...
                     continue
                 moved_node.moved_to = pendant.path
+                # keeps removed_at until it is actually moved, it is still needed if the content does not match
                 moved_node.state = BackupState.MOVED
-                moved_node.removed_at = None
                 # also mark original node as backed up
                 pendant.state = BackupState.BACKED_UP
+
+    def _detect_restored(self):
+        """Marks archived files as MOVED if they are back in the source at their original path, one for each of them."""
+        # targets which are online first, the others would have to be mounted again to complete the move
+        for target in sorted(self.targets, key=lambda t: not t.is_available()):
+            for node in target.get_archived():
+                archived = BackupTarget.split_archive_path(node.path)
+                original = self.tree.get_file(archived[1]) if archived else None
+                if original and original.state == BackupState.NOT_BACKED_UP and node.size_mtime_equals(original):
+                    node.moved_to = original.path
+                    node.state = BackupState.MOVED
+                    original.state = BackupState.BACKED_UP
 
     def status(self):
         self.check_available()
         if not self.timestamp:
             log.error(f"alviss backup not yet initialized at {self.tree.root}")
             return
-        log.info(f"Total source size: {format_size(self.size())} at {self.timestamp}")
+        if self.tree.all():
+            log.info(f"Total source size: {format_size(self.size())} at {self.timestamp}")
+        else:
+            log.info(f"Last scan of the source: {self.timestamp}")
+        log.info(f"Last complete backup: {self.last_complete_backup or 'unknown'}")
         total_target_size = sum(t.size for t in self.targets)
         log.info(f"Total target size: {format_size(total_target_size)}")
-        all_files = list(filter(lambda file: file.state != BackupState.IGNORE, self.tree.all_files()))
-        all_files_size = sum(f.size for f in all_files)
-        backed_up = list(filter(lambda node: node.state == BackupState.BACKED_UP, all_files))
-        backed_up_size = sum(f.size for f in backed_up)
-        log.info(
-            f"Total backed up: {len(backed_up)}/{len(all_files)}, "
-            f"{format_size(backed_up_size)}/{format_size(all_files_size)}"
-        )
+        if self.tree.all():
+            self._source_status()
         for target in self.targets:
             status = "AVAILABLE"
             if not target.is_available():
@@ -243,6 +274,19 @@ class State:
             ignored = target.get_ignored()
             ignored_size = sum(c.size for c in ignored)
             log.info(f" -> {len(ignored)} ignored, size: {format_size(ignored_size)}")
+
+    def _source_status(self):
+        all_files = list(filter(lambda f: f.state != BackupState.IGNORE, self.tree.all_files()))
+        all_files_size = sum(f.size for f in all_files)
+        backed_up = list(filter(lambda n: n.state == BackupState.BACKED_UP, all_files))
+        backed_up_size = sum(f.size for f in backed_up)
+        log.info(
+            f"Total backed up: {len(backed_up)}/{len(all_files)}, "
+            f"{format_size(backed_up_size)}/{format_size(all_files_size)}"
+        )
+        for file in all_files:
+            if file.state != BackupState.BACKED_UP:
+                log.debug(f"{file.state}: {file.path} ({format_size(file.size)})")
 
     def size(self) -> int:
         return sum(f.size for f in self.tree.all_files())
@@ -292,12 +336,14 @@ class State:
     @staticmethod
     def from_json(json_dct: dict):
         if "@type" in json_dct and json_dct["@type"] == "State":
-            tree = Tree.from_json(json_dct["tree"])
+            tree = Tree(json_dct["tree"]["root"], [])  # only root is preserved from source tree
             targets = list(map(BackupTarget.from_json, json_dct["targets"]))
             version = json_dct.get("version", 1)
             if version > 1:
                 raise ValueError(f"state file version {version} is newer than supported version 1")
             state = State(tree, targets, json_dct["timestamp"])
+            state.is_complete = json_dct.get("is_complete", False)
+            state.last_complete_backup = json_dct.get("last_complete_backup")
             state.magic_files = json_dct.get("magic_files", [])
             return state
         return json_dct

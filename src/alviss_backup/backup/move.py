@@ -3,7 +3,6 @@ import logging
 import os
 import posixpath
 import shutil
-import time
 import uuid
 
 from alviss_backup.constants import move_staging_prefix
@@ -20,7 +19,10 @@ max_staged_name_bytes = 80
 
 
 def verify_moves(targets: list[BackupTarget], source_tree: Tree):
-    """Turns MOVED files which do not match the source into OBSOLETE files. Must run before obsolete files are removed."""
+    """
+    Turns MOVED files which do not match the source into OBSOLETE files, or into ARCHIVED ones if they are in the archive.
+    Must run before obsolete files are removed.
+    """
     for target in targets:
         if not target.is_available():
             continue
@@ -44,7 +46,7 @@ def verify_moves(targets: list[BackupTarget], source_tree: Tree):
             if not os.path.lexists(source_path):
                 # neither move nor remove the copy, the next run decides with a new scan
                 log.warning(f"source file was deleted, not moving: {file.path} to {file.moved_to} in {target.name}")
-                file.state = BackupState.IGNORE
+                file.state = BackupState.ARCHIVED if BackupTarget.is_archive_path(file.path) else BackupState.IGNORE
                 file.moved_to = None
                 original.state = BackupState.IGNORE
                 continue
@@ -52,8 +54,12 @@ def verify_moves(targets: list[BackupTarget], source_tree: Tree):
             _reject_move(file, original)
 
 
-def perform_moves(targets: list[BackupTarget], source_tree: Tree, dry_run: bool):
-    """Moves the files accepted by verify_moves. Must run after obsolete files are removed, never overwrites."""
+def stage_moves(targets: list[BackupTarget], source_tree: Tree, dry_run: bool):
+    """
+    Moves the files accepted by verify_moves out of the way, to temporary names. Destinations may be occupied by other
+    moved files (chains, swaps). Must run before obsolete files are archived, those may take the place of a file which is
+    moved out of the archive.
+    """
     for target in targets:
         if not target.is_available():
             continue
@@ -65,9 +71,20 @@ def perform_moves(targets: list[BackupTarget], source_tree: Tree, dry_run: bool)
             log.debug(f'moving file from "{file.path}" to "{file.moved_to}" in "{target.name}"')
         if dry_run:
             continue
-        # move all files out of the way first, destinations may be occupied by other moved files (chains, swaps)
         for file in moved_files:
             _move(target, file, _staging_name(file.path))
+
+
+def complete_moves(targets: list[BackupTarget], source_tree: Tree, dry_run: bool):
+    """Moves the files from stage_moves to their destination. Must run after obsolete files are removed, never overwrites."""
+    if dry_run:
+        return
+    for target in targets:
+        if not target.is_available():
+            continue
+        moved_files = [file for file in target.get_moved() if _is_movable(file, source_tree)]
+        if not moved_files:
+            continue
         # a destination may be a directory which is empty now, the cleanup in the backup command runs too late for that
         clean_obsolete_dirs([target])
         for file in moved_files:
@@ -82,6 +99,7 @@ def perform_moves(targets: list[BackupTarget], source_tree: Tree, dry_run: bool)
                 _reject_move(file, source_tree.get_file(moved_to))
                 continue
             file.state = BackupState.BACKED_UP
+            file.removed_at = None
             file.moved_to = None
 
 
@@ -93,8 +111,8 @@ def _same_content(first: str, second: str) -> bool:
 
 
 def _reject_move(file: FileNode, original: FileNode | None):
-    file.state = BackupState.OBSOLETE
-    file.removed_at = time.time()
+    # archived files must not be removed or archived again
+    file.state = BackupState.ARCHIVED if BackupTarget.is_archive_path(file.path) else BackupState.OBSOLETE
     file.moved_to = None
     if original:
         original.state = BackupState.NOT_BACKED_UP

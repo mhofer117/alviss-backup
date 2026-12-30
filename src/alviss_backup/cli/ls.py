@@ -1,4 +1,3 @@
-import fnmatch
 import posixpath
 import stat
 import sys
@@ -10,9 +9,10 @@ from rich.markup import escape
 from rich.table import Table, box
 
 import alviss_backup.logging
+import alviss_backup.restore
 from alviss_backup.constants import archive_directory
-from alviss_backup.state import BackupTarget, DirNode, State, TreeNode, init_state
-from alviss_backup.util import format_size
+from alviss_backup.state import DirNode, State, Tree, TreeNode, init_state
+from alviss_backup.util import PathPattern, any_depth, format_size
 
 from ._app import app, common_arg_state_file
 
@@ -23,35 +23,42 @@ if sys.platform != "win32":
 log = alviss_backup.logging.log
 
 
-def match(query: str, target: BackupTarget, root: DirNode | None = None) -> list[TreeNode]:
-    query_parts = query.rstrip("/").split("/")
-    start_node: DirNode | None = root or target.get_dir("")
-    if not start_node:
+def _match(query: str, tree: Tree) -> list[TreeNode]:
+    """Parents come before their children."""
+    root = tree.get_dir("")
+    if not root:
         return []  # nothing has been backed up to this target yet
-    result: list[TreeNode] = []
-    if query_parts:
-        query_part = query_parts.pop(0)
-        if query_part == "":
-            return [start_node]
-        for node in target.children(start_node):
-            if fnmatch.fnmatch(posixpath.basename(node.path), query_part):
-                if not query_parts:
-                    result.append(node)
-                elif isinstance(node, DirNode):
-                    result += match("/".join(query_parts), target, node)
+    query = query.rstrip("/")
+    if not query:
+        return [root]
+    pattern = PathPattern(query)
+    # it contains the same paths again, ** only searches it on request
+    skip_archive = any_depth in pattern.parts and pattern.parts[0] != archive_directory
+    result: list[TreeNode] = [root] if pattern.is_match(pattern.start()) else []
+
+    def search(directory: DirNode, progress: frozenset[int]):
+        for node in tree.children(directory):
+            if skip_archive and node.path == archive_directory:
+                continue
+            next_progress = pattern.advance(progress, posixpath.basename(node.path))
+            if pattern.is_match(next_progress):
+                result.append(node)
+            if next_progress and isinstance(node, DirNode):
+                search(node, next_progress)
+
+    search(root, pattern.start())
     return result
 
 
-def ls_target(target: BackupTarget, query: str) -> dict:
+def _ls_tree(tree: Tree, query: str) -> dict:
     matches: dict = {}
-    for node in match(query, target):
-        if node and isinstance(node, DirNode):
-            matches[node] = target.children(node)
-        else:
-            parent = target.parent(node.path)
-            if not matches.get(parent):
-                matches[parent] = []
-            matches[parent].append(node)
+    complete: set[str] = set()  # directories which are listed with all of their content
+    for node in _match(query, tree):
+        if isinstance(node, DirNode):
+            matches[node] = tree.children(node)
+            complete.add(node.path)
+        elif posixpath.dirname(node.path) not in complete:
+            matches.setdefault(tree.parent(node.path), []).append(node)
     return matches
 
 
@@ -115,18 +122,37 @@ def ls(
     state_file: common_arg_state_file,
     query: Annotated[
         str | None,
-        typer.Argument(help="Path to list, relative to the target root. Each part may use the wildcards *, ? and [...]"),
+        typer.Argument(
+            help="Path to list, relative to the target root. Each part may use the wildcards *, ? and [...], "
+            "and ** stands for any number of directories."
+        ),
     ] = None,
     include_archived: Annotated[bool, typer.Option("--include-archived")] = False,
+    at_date: Annotated[
+        datetime | None,
+        typer.Option(
+            "--at-date",
+            show_default=False,
+            help="List the files as they were at this local time, at their paths in the source. These are the ones which "
+            "restore --at-date would restore. Cannot be combined with --include-archived.",
+        ),
+    ] = None,
 ):
+    if at_date and include_archived:
+        raise typer.BadParameter("cannot be combined with --include-archived", param_hint="--at-date")
     state: State = init_state(state_file)
     if not query:
         query = "/"
 
     query = query.strip("'").replace("\\", "/").lstrip("/")
     log.debug(f"Searching for {query}")
+    plan: alviss_backup.restore.RestorePlan | None = None
+    if at_date:
+        selection = alviss_backup.restore.RestoreSelection([query] if query else None)
+        plan = alviss_backup.restore.create_plan(state, selection, at_date)
     for target in state.targets:
-        matches = ls_target(target, query)
+        tree = alviss_backup.restore.create_plan_tree(plan, target) if plan else target
+        matches = _ls_tree(tree, query)
         if include_archived:
-            matches.update(ls_target(target, archive_directory + "/*/" + query))
+            matches.update(_ls_tree(target, archive_directory + "/*/" + query))
         print_matches(matches, target.name)

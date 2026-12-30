@@ -1,0 +1,125 @@
+import posixpath
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from alviss_backup.constants import (
+    archive_directory,
+    copy_staging_prefix,
+    move_staging_prefix,
+    target_own_files,
+)
+from alviss_backup.state import BackupState, BackupTarget, FileNode, State
+
+from .selection import RestoreSelection
+
+
+@dataclass(frozen=True)
+class Version:
+    """A copy of a file on a target, in the version which was backed up until it was removed or replaced."""
+
+    target: BackupTarget
+    node: FileNode
+    path: str  # in the source (relative to prefix), may be different from node.path if it was moved or archived
+    prefix: str  # directory on the target which contains the path, empty unless archived
+    removed_at: datetime | None  # the latest possible time, None if it is still current
+
+
+@dataclass
+class RestoreFile:
+    path: str
+    copies: list[Version]  # all of the same version, at least one
+
+    @property
+    def metadata(self) -> FileNode:
+        return self.copies[0].node
+
+
+@dataclass
+class RestorePlan:
+    files: list[RestoreFile] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)  # known files without a version of the requested date
+    unmatched: list[str] = field(default_factory=list)  # parts of the selection for which there is nothing to restore
+
+
+def create_plan(state: State, selection: RestoreSelection, at_date: datetime | None = None) -> RestorePlan:
+    """Only relies on the state. Scanning the source would mark the lost files as removed."""
+    plan = RestorePlan()
+    unmatched = selection.patterns | {path for path in selection.files if not _is_directory(state, path)}
+    versions = _find_versions(state, selection, at_date)
+    for path, path_versions in versions.items():
+        copies = _choose(path_versions, at_date)
+        if not copies:
+            plan.skipped.append(path)
+            continue
+        unmatched -= selection.matching(path) or set()
+        plan.files.append(RestoreFile(path, copies))
+    plan.unmatched = sorted(unmatched)
+    return plan
+
+
+def _find_versions(state: State, selection: RestoreSelection, at_date: datetime | None) -> dict[str, list[Version]]:
+    """The versions of all selected files, by path in the source. Without a date only the current ones."""
+    versions: dict[str, list[Version]] = {}
+    for target in state.targets:
+        for node in target.all_files():
+            # files which are excluded from the backup are only restored on explicit request
+            if node.state == BackupState.IGNORE and selection.is_everything:
+                continue
+            version = _get_version(target, node)
+            if not version or (version.removed_at and not at_date):
+                continue
+            if selection.matching(version.path) is not None:
+                versions.setdefault(version.path, []).append(version)
+    return versions
+
+
+def _get_version(target: BackupTarget, node: FileNode) -> Version | None:
+    """Returns None for files which are not usable copies."""
+    if node.state == BackupState.MOVED:
+        # still at its old path on the target
+        return Version(target, node, node.moved_to, "", None) if node.moved_to else None
+    if (
+        node.path in target_own_files
+        or node.path.startswith(move_staging_prefix)
+        or posixpath.basename(node.path).startswith(copy_staging_prefix)
+    ):
+        return None
+    if BackupTarget.is_archive_path(node.path):
+        archived = BackupTarget.split_archive_path(node.path)
+        removed_at = BackupTarget.archived_removal_time(node)
+        if not archived or not removed_at:
+            return None
+        period, path = archived
+        return Version(target, node, path, posixpath.join(archive_directory, period), removed_at)
+    if node.state in (BackupState.BACKED_UP, BackupState.IGNORE):
+        return Version(target, node, node.path, "", None)
+    if node.state == BackupState.OBSOLETE:
+        removed_at = datetime.fromtimestamp(node.removed_at) if node.removed_at else datetime.now()
+        return Version(target, node, node.path, "", removed_at)
+    return None
+
+
+def _choose(versions: list[Version], at_date: datetime | None) -> list[Version]:
+    """All copies of the version to restore, empty if the file should not exist."""
+    candidates = versions
+    if at_date:
+        # the last one which was written before the date, unless it was already removed again. An older one may still count
+        # as existing, because its removal is only noticed by the next backup. It is chosen if both have the same time
+        candidates = [
+            version
+            for version in versions
+            if (not version.removed_at or version.removed_at > at_date) and version.node.mtime <= at_date.timestamp()
+        ]
+    # we choose newest version min(-) by mtime. If there are multiple candidates,
+    # the oldest version by removed_at is chosen as the version closest to the at_date
+    best = min(candidates, key=lambda v: (-v.node.mtime, v.removed_at or datetime.max), default=None)
+    return [version for version in candidates if _is_same_version(version, best)] if best else []
+
+
+def _is_same_version(first: Version, second: Version) -> bool:
+    # either one may be on a file system with coarse times. The time of removal differs between targets
+    return first.node.size_mtime_equals(second.node) or second.node.size_mtime_equals(first.node)
+
+
+def _is_directory(state: State, path: str) -> bool:
+    return any(tree.get_dir(path) for tree in state.targets)

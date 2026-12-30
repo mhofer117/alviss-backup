@@ -4,23 +4,12 @@ from collections.abc import Callable
 
 from rich.console import Group as ConsoleGroup
 from rich.live import Live
-from rich.progress import (
-    DownloadColumn,
-    MofNCompleteColumn,
-    Progress,
-    SpinnerColumn,
-    TaskProgressColumn,
-    TextColumn,
-    TimeElapsedColumn,
-    TimeRemainingColumn,
-    TransferSpeedColumn,
-)
-from rich.table import Column
+from rich.progress import MofNCompleteColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
 
-import alviss_backup.logging
+from alviss_backup.logging import create_copy_progress, stdout
 from alviss_backup.state import BackupTarget, FileNode, Tree
 
-from .copy_batch import CopyBatch
+from .backup_batch import BackupBatch
 from .paths import create_path_for_file
 from .permissions import make_parent_writable
 
@@ -38,25 +27,8 @@ def backup(
     task_progress = Progress(
         SpinnerColumn(), TextColumn("Processing targets"), MofNCompleteColumn(), TimeElapsedColumn(), expand=False
     )
-    target_progress = Progress(
-        SpinnerColumn(),
-        TextColumn(
-            "{task.description} Processing {task.fields[suffix]}",
-            table_column=Column(max_width=70, overflow="fold"),
-            markup=False,
-        ),  # file names are not markup
-        TextColumn(
-            "{task.fields[current]:{task.fields[count_len]}d}/{task.fields[count]}",
-            style="progress.download",
-        ),  # custom MofNCompleteColumn
-        TaskProgressColumn(),
-        TimeRemainingColumn(),
-        DownloadColumn(binary_units=True),
-        TransferSpeedColumn(),
-        TimeElapsedColumn(),
-        expand=True,
-    )
-    with Live(ConsoleGroup(task_progress, target_progress, fit=True), console=alviss_backup.logging.stdout):
+    target_progress = create_copy_progress()
+    with Live(ConsoleGroup(task_progress, target_progress, fit=True), console=stdout):
         targets_task = task_progress.add_task("", total=len(files_for_targets), visible=len(files_for_targets) > 1)
         for target, files in files_for_targets:
             if not target.is_available():
@@ -73,7 +45,7 @@ def backup(
                 count=len(files),
                 count_len=len(str(len(files))),
             )
-            batch = CopyBatch(target, failed, check_source)
+            batch = BackupBatch(target, failed, check_source)
 
             def progress(chunk: int, task=files_task):
                 target_progress.update(task, advance=chunk)

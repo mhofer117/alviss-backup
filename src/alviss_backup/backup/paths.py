@@ -1,10 +1,9 @@
 import logging
-import os
 import posixpath
 from pathlib import PurePosixPath
 
 from alviss_backup.state import BackupTarget, DirNode, Tree
-from alviss_backup.util import set_permissions
+from alviss_backup.util import create_directory, set_permissions
 
 from .permissions import make_parent_writable
 
@@ -56,9 +55,8 @@ def _create_path(path: str, target: BackupTarget, source: DirNode, dry_run: bool
     if not existing:
         if not dry_run:
             make_parent_writable(target, path)
-            os.mkdir(dst)
+            create_directory(dst, source.mode, source.uid, source.gid)
             target.dirs_pending_mode.pop(path, None)  # may remain from a removed directory of the same path
-            set_permissions(dst, source.mode, source.uid, source.gid)
             node = DirNode(
                 path,
                 depth=len(PurePosixPath(path).parents) - 1,

@@ -5,7 +5,7 @@ from alviss_backup.util import format_size, paths_overlap
 
 log = logging.getLogger("rich")
 
-max_removal_ratio = 0.25
+max_removal_ratio = 0.5
 
 
 def check_overlaps(targets: list[BackupTarget], source_root: str) -> bool:

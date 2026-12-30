@@ -1,6 +1,6 @@
 import pytest
 
-from alviss_backup.util import format_size, mtimes_equal, paths_overlap
+from alviss_backup.util import PathPattern, format_size, mtimes_equal, paths_overlap
 
 
 @pytest.mark.parametrize(
@@ -50,3 +50,30 @@ def test_paths_overlap(tmp_path):
 )
 def test_format_size(size, text):
     assert format_size(size) == text
+
+
+@pytest.mark.parametrize(
+    "pattern, path, selected",
+    [
+        ("a", "a", True),
+        ("a", "a/b", True),  # directories select their content
+        ("a", "ab", False),
+        ("a/b", "a", False),
+        ("a/*", "a/b/c", True),
+        ("*/c", "a/b/c", False),
+        ("[2020]", "[2020]", True),  # literally
+        ("[2020]/*.txt", "[2020]/a.txt", True),
+        ("**", "a/b", True),
+        ("**/c", "c", True),
+        ("**/c", "a/b/c", True),
+        ("**/c", "a/b/cd", False),
+        ("a/**/c", "a/c", True),
+        ("a/**/c", "a/b/b/c", True),
+        ("a/**/c", "b/a/c", False),
+        ("**/a/**/c", "b/a/a/b/c", True),
+        ("a/**/**/c", "a/c", True),
+        ("a**c", "a/c", False),  # only stands for directories if it is the whole part
+    ],
+)
+def test_path_pattern(pattern, path, selected):
+    assert PathPattern(pattern).matches_path_or_parent(path) == selected

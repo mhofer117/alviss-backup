@@ -4,7 +4,6 @@ import os
 import sys
 import time
 from contextlib import suppress
-from json import JSONEncoder
 from pathlib import Path
 
 from alviss_backup.constants import state_staging_suffix, target_state_file
@@ -77,12 +76,13 @@ def _replace(src: str, dst: str):
             time.sleep(0.1)
 
 
-class StateEncoder(JSONEncoder):
+class StateEncoder(json.JSONEncoder):
     transient = ("dirs_pending_mtime", "dirs_pending_mode", "skipped", "junctions", "device")
 
     def default(self, o):
         if isinstance(o, State):
-            return {"@type": o.__class__.__name__, **o.__dict__}
+            # the nodes of the source are scanned again by each backup
+            return {"@type": o.__class__.__name__, **o.__dict__, "tree": Tree(o.tree.root, [])}
         if isinstance(o, Tree):
             return {k: v for k, v in o.__dict__.items() if k not in self.transient}
         if isinstance(o, TreeNode):

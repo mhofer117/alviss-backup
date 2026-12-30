@@ -31,6 +31,30 @@ def test_archive_is_kept_without_the_option(sandbox):
     assert list(sandbox.archived("disk").values()) == [b"deleted file"]
 
 
+def test_time_of_removal_is_kept(sandbox):
+    """It was only stored by the run which archived the file, and reset by the next refresh or backup."""
+
+    def removed_at() -> float | None:
+        nodes = sandbox.state()["targets"][0]["_nodes"].values()
+        (archived,) = [node for node in nodes if node["type"] == "FILE" and node["path"].endswith("/deleted")]
+        return archived["removed_at"]
+
+    sandbox.populate()
+    sandbox.write("deleted", "deleted file")
+    sandbox.init("disk")
+    sandbox.backup()
+    sandbox.delete("deleted")
+    sandbox.backup("--archive", repeat=False)
+    expected = removed_at()
+    assert expected
+    # the exclude also matches the archived file, which is ignored then
+    for command in (["refresh"], ["backup"], ["backup", "--archive"], ["refresh", "--exclude", "deleted$"], ["refresh"]):
+        name, *options = command
+        result = sandbox.run(name, sandbox.state_file, *options)
+        assert result.code == 0, result.output
+        assert removed_at() == expected, command
+
+
 def test_archive_exclude(sandbox):
     sandbox.populate()
     sandbox.write("deleted", "deleted file")
