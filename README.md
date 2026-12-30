@@ -14,6 +14,8 @@ pipx install alviss-backup
 alviss init STATE_FILE --root SOURCE_DIR    # assistant to add, modify and remove targets
 alviss backup STATE_FILE [--archive]
 alviss restore STATE_FILE [--root OTHER_DIR]
+alviss ls STATE_FILE [PATH]                 # files on the targets, also works while they are offline
+alviss prune STATE_FILE --keep-days 365     # deletes old files from the archive
 ````
 See `alviss --help` and `alviss COMMAND --help` for all commands and options.
 
@@ -23,21 +25,45 @@ See `alviss --help` and `alviss COMMAND --help` for all commands and options.
   of being copied again
 * options like `--archive` or `--exclude` are not remembered, pass them on every run
 * `--exclude` and `--archive-exclude` are matched against paths relative to the source, written with `/` on all systems
+* `backup` and `refresh` refuse to run if the source is empty or more than 50% of the files or bytes on the targets are
+  missing in it, e.g. because it is not mounted. Use `--force` if they were really deleted
 * `backup` exits with 1 if it was aborted or if not everything could be backed up
 * ext4 disks usually contain an unreadable `lost+found` directory, exclude it with `--exclude '^lost\+found'`
 * Windows junctions in the source are followed like directories, unless this would lead into a loop or into a target.
   Junctions on targets are never followed, `backup` aborts if one is in the way
-* `init`, `backup` and `refresh` lock the state file and all online targets, so that only one of them runs at a time.
+* `init`, `backup`, `refresh` and `prune` lock the state file and all online targets, so that only one of them runs at a time.
   An empty `STATE_FILE.lock` is left next to the state file
 * `restore` locks the online targets, even if they are read-only, and the directory it restores to. `backup` and `refresh`
   of this directory are refused in the meantime, also with another state file. This does not include directories above or
   below it. On Windows, it only applies to the same user, and an empty `alviss-*.lock` is left in the temporary directory
+
+### list files
+````
+alviss ls STATE_FILE 'photos/*.jpg'                     # quote wildcards, or the shell replaces them
+alviss ls STATE_FILE '**/*.jpg' --include-archived      # at any depth, including all archived versions
+alviss ls STATE_FILE '**/*.jpg' --at-date 2026-12-24    # what "restore --at-date" would restore
+````
+* `**` does not search the archive without `--include-archived`
+* `--at-date` lists archived files at their original paths, with the same limitations as for `restore`
+
+### prune the archive
+````
+alviss prune STATE_FILE --keep-days 365 --dry-run    # only show what would be deleted
+alviss prune STATE_FILE --before 2026-01-01
+````
+* deletes archived files which were removed or replaced in the source at or before that time, `--at-date` still works for
+  that time and later ones. The current backup is never affected
+* also deletes obsolete files, which are not archived yet because their target was offline or only `refresh` was used
+* files which were matched by `--exclude` in the last backup are kept, also in the archive
+* files count as removed at the same time as for `--at-date`, see below
+* only online targets are pruned, run it again when the others are mounted
 
 ### restore
 ````
 alviss restore STATE_FILE --root /mnt/new --dry-run   # only show what would be restored to another directory
 alviss restore STATE_FILE                             # everything which is missing in the source
 alviss restore STATE_FILE --path 'photos/20*/*.jpg'   # files or directories, can be used multiple times
+alviss restore STATE_FILE --path '**/*.jpg'           # ** stands for any number of directories, including none
 alviss restore STATE_FILE --at-date 2026-12-24        # including files which were deleted or changed since
 ````
 * files are restored from all online targets. If some are on other targets, mount those and run the same command again,
@@ -136,20 +162,11 @@ To release a version, set it with `uv version`, merge that to `main` and create 
 * [x] dependabot
 * [x] restore, partial restore
     * [x] allow providing a list of files to restore from a textfile (use-case mergerfs, would need a seperate script during backups to create the list for individual disks - not part of alviss but may provide a hint and example in the readme)
-* [ ] ls support ** for any depth search, also for restore?
-* [ ] ls support for at-date files
-* [ ] archive pruning
+* [x] ls support ** for any depth search, also for restore
+* [x] ls support for at-date files
+* [x] archive pruning
 * [ ] robust duplicate detection using hashes in addition to size and mtime?
-* [ ] try to keep directories on one target (independent of depth)
 * [ ] minimal agent instructions
 * [ ] example script for mergerfs use-case
+* [ ] readme cleanup and improvements
 * [ ] re-enable "macos-latest" as pipeline os when the runners are working again
-* [ ] check/change:
-    * [x] own_files is at multiple places, maybe it can be combined into one class
-    * [x] OBSOLETE on offline targets should not loose their removed_at or moved_to values
-    * [x] can copybatch and restorebatch be merged into one class? they have a common base class now
-    * [x] ~~do not lock individual targets during restore~~ lock the destination directory as well
-    * [x] restore should not accept path and files-from at the same time
-    * [x] ~~maybe `unmatched` in plan should be split by files and patterns?~~ it only contains one of them now
-    * [x] if no date is given in restore, we could just ignore archived files in plan.py:_find_versions?
-    * [x] directories.py contains some duplicate code that also exists in backup, maybe the logic can be combined? same for copybatch and restorebatch

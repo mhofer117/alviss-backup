@@ -1,7 +1,8 @@
-import fnmatch
 import posixpath
 import sys
 from collections.abc import Iterable
+
+from alviss_backup.util import PathPattern
 
 
 class RestoreSelection:
@@ -10,7 +11,8 @@ class RestoreSelection:
     def __init__(self, patterns: Iterable[str] | None = None, files: Iterable[str] | None = None):
         """
         Either patterns or files, not both.
-        patterns select files, and directories with all of their content. Each part may use the wildcards *, ? and [...]
+        patterns select files, and directories with all of their content. Each part may use the wildcards *, ? and [...],
+        and ** stands for any number of directories.
         files are taken literally. Directories do not select their content, so that a list may contain them.
         """
         self.patterns: set[str] = {RestoreSelection._normalize(pattern) for pattern in patterns or []}
@@ -18,7 +20,7 @@ class RestoreSelection:
             self.patterns = set()  # the source itself
         self.files: set[str] = {RestoreSelection._normalize(file) for file in files or []}
         self.is_everything: bool = not self.patterns and files is None
-        self._pattern_parts = [(pattern, pattern.split("/")) for pattern in self.patterns]
+        self._path_patterns = [(pattern, PathPattern(pattern)) for pattern in self.patterns]
 
     def matching(self, path: str) -> set[str] | None:
         """The patterns and files which select the path, None if it is not selected."""
@@ -26,17 +28,7 @@ class RestoreSelection:
             return set()
         if path in self.files:
             return {path}
-        return {pattern for pattern, parts in self._pattern_parts if RestoreSelection._matches(path, pattern, parts)} or None
-
-    @staticmethod
-    def _matches(path: str, pattern: str, pattern_parts: list[str]) -> bool:
-        # names may contain wildcard characters themselves, e.g. "[2020]"
-        if path == pattern or path.startswith(pattern + "/"):
-            return True
-        parts = path.split("/")
-        return len(parts) >= len(pattern_parts) and all(
-            fnmatch.fnmatch(part, pattern_part) for part, pattern_part in zip(parts, pattern_parts, strict=False)
-        )
+        return {pattern for pattern, parsed in self._path_patterns if parsed.matches_path_or_parent(path)} or None
 
     @staticmethod
     def _normalize(path: str) -> str:

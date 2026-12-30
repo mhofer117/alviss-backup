@@ -8,7 +8,7 @@ import alviss_backup.backup
 from alviss_backup.logging import log
 from alviss_backup.state import BackupState, BackupTarget, FileNode, init_state, save_state
 
-from ._app import app, common_arg_excludes, common_arg_root, common_arg_state_file
+from ._app import app, common_arg_excludes, common_arg_force, common_arg_root, common_arg_state_file
 from ._locks import Locks
 
 
@@ -53,14 +53,7 @@ def backup(
     ] = None,
     bundle_sort: Annotated[BundleSort | None, typer.Option(help="Only relevant in combination with --bundle-depth.")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
-    force: Annotated[
-        bool,
-        typer.Option(
-            "--force",
-            help="Proceed even if the source is empty or more than 25% of the files or bytes on the targets "
-            "are missing in the source.",
-        ),
-    ] = False,
+    force: common_arg_force = False,
 ):
     locks = ctx.with_resource(Locks())
     if not dry_run:

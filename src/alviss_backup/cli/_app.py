@@ -20,6 +20,14 @@ common_arg_excludes = Annotated[
         help="Regex exclusions from backup, paths are written with / on all systems. Matches will be ignored during backup!",
     ),
 ]
+common_arg_force = Annotated[
+    bool,
+    typer.Option(
+        "--force",
+        help="Proceed even if the source is empty or more than 50% of the files or bytes on the targets "
+        "are missing in the source.",
+    ),
+]
 
 APP_NAME = "alviss"
 app = typer.Typer(name=APP_NAME, no_args_is_help=True)

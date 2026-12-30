@@ -166,6 +166,8 @@ class State:
                 file.state = BackupState.IGNORE
             else:
                 file.state = BackupState.NOT_BACKED_UP
+        # archived files which were back in the source when it was scanned for the last time
+        restored = [n for target in self.targets for n in target.get_moved() if BackupTarget.is_archive_path(n.path)]
         # detect IGNORED/ARCHIVED/BACKED_UP, otherwise mark as OBSOLETE and set removed_at
         for target in self.targets:
             for node in target.all_files():
@@ -190,6 +192,9 @@ class State:
                     # already set if it was taken for a moved file or ignored until now
                     node.removed_at = node.removed_at or time.time()
         self._detect_restored()
+        for node in restored:
+            if node.state != BackupState.MOVED:
+                node.removed_at = time.time()  # removed or replaced again, the time in the archive is the previous one
         # detect MOVED files by comparing source NOT_BACKED_UP and target OBSOLETE
         not_backed_up: list[FileNode] = list(
             filter(lambda file: file.state == BackupState.NOT_BACKED_UP, self.tree.all_files())

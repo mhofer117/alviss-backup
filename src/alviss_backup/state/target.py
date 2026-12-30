@@ -4,6 +4,7 @@ import posixpath
 import re
 import uuid
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from pathlib import PurePosixPath
 
 from alviss_backup.constants import archive_directory, target_id_file, target_state_file
@@ -81,6 +82,16 @@ class BackupTarget(Tree):
             return None
         return parts[1], parts[2]
 
+    @staticmethod
+    def archived_removal_time(node: FileNode) -> datetime | None:
+        """The latest possible local time at which an archived file was removed. None if it is not part of an archive."""
+        archived = BackupTarget.split_archive_path(node.path)
+        end_of_period = _end_of_period(archived[0]) if archived else None
+        if not end_of_period:
+            return None
+        # not known if the file was archived by an older version or found on the target by a scan
+        return datetime.fromtimestamp(node.removed_at) if node.removed_at else end_of_period
+
     def replace_disk(self, root: str):
         """Continues the target on another disk. Nothing is known about its content until it is scanned."""
         self.id = uuid.uuid4().hex  # the previous disk keeps its id
@@ -117,7 +128,9 @@ class BackupTarget(Tree):
                 # preserve state, removed_at, moved_to for existing file nodes
                 # do not check equality here, it is checked separately in state.update_states
                 new_node.state = existing.state
-                new_node.removed_at = existing.removed_at
+                # a killed backup may have replaced an archived file by a newer version, which was removed later
+                if not BackupTarget.is_archive_path(new_node.path) or new_node.size_mtime_equals(existing):
+                    new_node.removed_at = existing.removed_at
                 new_node.moved_to = existing.moved_to
             if existing:
                 self._remove(existing)
@@ -227,3 +240,16 @@ class BackupTarget(Tree):
     def _write_id_file(root: str, target_id: str):
         with open(os.path.join(root, target_id_file), "w", encoding="utf-8") as f:
             f.write(target_id)
+
+
+def _end_of_period(archive: str) -> datetime | None:
+    """The end of the day, month or year of an archive. Its files were removed at some time before."""
+    numbers = [int(number) for number in archive.split("-")]
+    try:
+        if len(numbers) == 3:
+            return datetime(numbers[0], numbers[1], numbers[2]) + timedelta(days=1)
+        if len(numbers) == 2:
+            return (datetime(numbers[0], numbers[1], 1) + timedelta(days=31)).replace(day=1)
+        return datetime(numbers[0] + 1, 1, 1)
+    except (ValueError, OverflowError):
+        return None

@@ -40,8 +40,8 @@ def restore(
             "--path",
             show_default=False,
             help="Only restore this file or directory, relative to the source. "
-            "Each part may use the wildcards *, ? and [...]. Can be used multiple times, "
-            "but not together with --files-from.",
+            "Each part may use the wildcards *, ? and [...], and ** stands for any number of directories. "
+            "Can be used multiple times, but not together with --files-from.",
         ),
     ] = None,
     files_from: Annotated[

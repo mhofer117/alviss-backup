@@ -1,6 +1,6 @@
 import posixpath
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from alviss_backup.constants import (
     archive_directory,
@@ -86,12 +86,10 @@ def _get_version(target: BackupTarget, node: FileNode) -> Version | None:
         return None
     if BackupTarget.is_archive_path(node.path):
         archived = BackupTarget.split_archive_path(node.path)
-        end_of_period = _end_of_period(archived[0]) if archived else None
-        if not archived or not end_of_period:
+        removed_at = BackupTarget.archived_removal_time(node)
+        if not archived or not removed_at:
             return None
         period, path = archived
-        # not known if the file was archived by an older version or found on the target by a scan
-        removed_at = datetime.fromtimestamp(node.removed_at) if node.removed_at else end_of_period
         return Version(target, node, path, posixpath.join(archive_directory, period), removed_at)
     if node.state in (BackupState.BACKED_UP, BackupState.IGNORE):
         return Version(target, node, node.path, "", None)
@@ -99,19 +97,6 @@ def _get_version(target: BackupTarget, node: FileNode) -> Version | None:
         removed_at = datetime.fromtimestamp(node.removed_at) if node.removed_at else datetime.now()
         return Version(target, node, node.path, "", removed_at)
     return None
-
-
-def _end_of_period(archive: str) -> datetime | None:
-    """The end of the day, month or year of an archive. Its files were removed at some time before."""
-    numbers = [int(number) for number in archive.split("-")]
-    try:
-        if len(numbers) == 3:
-            return datetime(numbers[0], numbers[1], numbers[2]) + timedelta(days=1)
-        if len(numbers) == 2:
-            return (datetime(numbers[0], numbers[1], 1) + timedelta(days=31)).replace(day=1)
-        return datetime(numbers[0] + 1, 1, 1)
-    except (ValueError, OverflowError):
-        return None
 
 
 def _choose(versions: list[Version], at_date: datetime | None) -> list[Version]:

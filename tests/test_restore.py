@@ -169,6 +169,11 @@ def test_links_do_not_lead_out_of_the_destination(sandbox):
         (["./docs/s*/"], ["docs/sub/report.txt"]),
         (["Movie [2020]"], ["Movie [2020]/file"]),
         (["docs/image.png", "single"], ["docs/image.png", "single"]),
+        (["**/*.txt"], ["docs/sub/report.txt", "docs/text.txt"]),
+        (["docs/**/report.txt"], ["docs/sub/report.txt"]),
+        (["**/docs/text.txt"], ["docs/text.txt"]),  # also stands for no directory
+        (["**/sub"], ["docs/sub/report.txt"]),
+        (["docs/**"], ["docs/image.png", "docs/sub/report.txt", "docs/text.txt"]),
     ],
 )
 def test_selected_paths(sandbox, paths, expected):

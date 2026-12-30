@@ -6,3 +6,4 @@ from .guard import check_overlaps, check_removals
 from .modification_times import sync_directory_times_from_source, sync_pending_directory_times
 from .move import complete_moves, stage_moves, verify_moves
 from .permissions import restore_directory_permissions, sync_permissions
+from .prune import prune_old_files

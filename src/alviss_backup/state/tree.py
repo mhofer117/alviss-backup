@@ -467,7 +467,7 @@ class Tree:
             try:
                 calculated_size_on_disk: int = size_on_disk(os.path.join(path, entry.name), entry_stat)
                 parents = junction_parents
-                if Tree._is_junction(entry_stat):
+                if Tree.is_junction(entry_stat):
                     parents = enter_junction(entry.path, relpath, junction_parents)
                     if parents is None:
                         continue
@@ -498,7 +498,7 @@ class Tree:
         return entry.stat(follow_symlinks=False)
 
     @staticmethod
-    def _is_junction(entry_stat: os.stat_result) -> bool:
+    def is_junction(entry_stat: os.stat_result) -> bool:
         # os.path.isjunction needs python 3.12
         return sys.platform == "win32" and entry_stat.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
 

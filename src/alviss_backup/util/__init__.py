@@ -8,6 +8,7 @@ from .format_size import format_size
 from .long_path import long_path
 from .mtimes_equal import mtimes_equal
 from .path_overlap import paths_overlap
+from .path_pattern import PathPattern, any_depth
 from .path_validator import PathValidator
 from .remove_directory import remove_directory
 from .remove_file import remove_file
