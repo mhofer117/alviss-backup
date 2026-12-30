@@ -37,11 +37,13 @@ class State:
         self.targets: list[BackupTarget] = targets
         self.magic_files: list[str] = []
 
-    def check_available(self) -> bool:
+    def check_available(self, terminate: bool = True) -> bool:
         for magic_file in self.magic_files:
-            if not os.path.exists(os.path.join(self.tree.root, magic_file)):
+            if not os.path.lexists(os.path.join(self.tree.root, magic_file)):
                 log.error(f'source is offline. magic file "{magic_file}" not found in {self.tree.root}')
-                sys.exit(1)
+                if terminate:
+                    sys.exit(1)
+                return False
         return True
 
     def check_still_available(self):
@@ -171,9 +173,12 @@ class State:
                     current_item.state = BackupState.BACKED_UP
                 elif node.state != BackupState.OBSOLETE:
                     node.state = BackupState.OBSOLETE
-                    node.removed_at = time.time()
-                if node.state != BackupState.OBSOLETE:
+                    # already set if it was taken for a moved file until now
+                    node.removed_at = node.removed_at or time.time()
+                # archived files keep the time of their removal, even while they are ignored
+                if node.state != BackupState.OBSOLETE and not BackupTarget.is_archive_path(node.path):
                     node.removed_at = None
+        self._detect_restored()
         # detect MOVED files by comparing source NOT_BACKED_UP and target OBSOLETE
         not_backed_up: list[FileNode] = list(
             filter(lambda file: file.state == BackupState.NOT_BACKED_UP, self.tree.all_files())
@@ -199,10 +204,22 @@ class State:
                     # more than one possible match in obsolete nodes...
                     continue
                 moved_node.moved_to = pendant.path
+                # keeps removed_at until it is actually moved, it is still needed if the content does not match
                 moved_node.state = BackupState.MOVED
-                moved_node.removed_at = None
                 # also mark original node as backed up
                 pendant.state = BackupState.BACKED_UP
+
+    def _detect_restored(self):
+        """Marks archived files as MOVED if they are back in the source at their original path, one for each of them."""
+        # targets which are online first, the others would have to be mounted again to complete the move
+        for target in sorted(self.targets, key=lambda t: not t.is_available()):
+            for node in target.get_archived():
+                archived = BackupTarget.split_archive_path(node.path)
+                original = self.tree.get_file(archived[1]) if archived else None
+                if original and original.state == BackupState.NOT_BACKED_UP and node.size_mtime_equals(original):
+                    node.moved_to = original.path
+                    node.state = BackupState.MOVED
+                    original.state = BackupState.BACKED_UP
 
     def status(self):
         self.check_available()

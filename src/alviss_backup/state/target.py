@@ -1,6 +1,7 @@
 import logging
 import os
 import posixpath
+import re
 import uuid
 from collections.abc import Callable
 from pathlib import PurePosixPath
@@ -71,6 +72,14 @@ class BackupTarget(Tree):
     def is_archive_path(path: str) -> bool:
         """Whether a node path is the archive directory or inside it, other names may start with the same characters."""
         return path == archive_directory or path.startswith(archive_directory + "/")
+
+    @staticmethod
+    def split_archive_path(path: str) -> tuple[str, str] | None:
+        """The day, month or year of an archive and the original path of a file in it. None for all other files."""
+        parts = path.split("/", 2)
+        if len(parts) != 3 or parts[0] != archive_directory or not re.fullmatch(r"\d{4}(-\d\d){0,2}", parts[1], re.ASCII):
+            return None
+        return parts[1], parts[2]
 
     def replace_disk(self, root: str):
         """Continues the target on another disk. Nothing is known about its content until it is scanned."""

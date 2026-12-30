@@ -91,11 +91,12 @@ def backup(
         alviss_backup.backup.verify_moves(state.targets, state.tree)
         # do not remove old versions if the new ones are not accessible anymore
         state.check_still_available()
+        alviss_backup.backup.stage_moves(state.targets, state.tree, dry_run)
         if archive:
             alviss_backup.backup.archive_old_files(state.targets, archive_excludes, dry_run)
         else:
             alviss_backup.backup.clean_old_files(state.targets, dry_run)
-        alviss_backup.backup.perform_moves(state.targets, state.tree, dry_run)
+        alviss_backup.backup.complete_moves(state.targets, state.tree, dry_run)
         alviss_backup.backup.clean_obsolete_dirs(state.targets, dry_run)
         alviss_backup.backup.sync_pending_directory_times(state.targets, dry_run)
         alviss_backup.backup.sync_permissions(state.targets, state.tree, dry_run)

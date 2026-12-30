@@ -1,6 +1,7 @@
 """Kills or interrupts a backup right before each write operation. Nothing may be lost, the next run has to recover."""
 
 import os
+from datetime import date
 
 import pytest
 from harness import ARCHIVE, STATE, Snapshot, files, in_archive, is_unfinished, live, snapshot
@@ -12,7 +13,17 @@ SHARDS = 8
 def prepare(sandbox):
     """Two targets, and a source with all kinds of changes since the last backup."""
     sandbox.populate()
-    for name in ("swap1", "swap2", "moved", "dir/changed", "dir/deleted", "readonly/changed", "becomes_dir", "gone/file"):
+    for name in (
+        "swap1",
+        "swap2",
+        "moved",
+        "dir/changed",
+        "dir/deleted",
+        "readonly/changed",
+        "becomes_dir",
+        "gone/file",
+        "reverted",
+    ):
         sandbox.write(name, f"content of {name}")
     sandbox.init("disk1", "disk2")
     sandbox.backup()
@@ -26,6 +37,14 @@ def prepare(sandbox):
         archived = sandbox.targets["disk1"] / ARCHIVE / f"2025-01-0{day}" / "dir" / f"day{day}"
         archived.parent.mkdir(parents=True)
         archived.write_text(f"archived on day {day}")
+    # restored from the archive, one of them where the version it replaces has to be archived
+    for period, name in (("2025-01-01", "restored/file"), (f"{date.today()}", "reverted")):
+        content = f"archived version of {name}"
+        mtime = sandbox.write(name, content)
+        archived = sandbox.targets["disk1"] / ARCHIVE / period / name
+        archived.parent.mkdir(parents=True, exist_ok=True)
+        archived.write_text(content)
+        os.utime(archived, (mtime, mtime))
 
     sandbox.rename("swap1", "temporary")
     sandbox.rename("swap2", "swap1")
